@@ -1,0 +1,6 @@
+# Datos que nunca van al repositorio
+*PRIVADO*
+*.csv
+*.xlsx
+.env*
+node_modules/
