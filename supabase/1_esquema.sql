@@ -77,6 +77,9 @@ create or replace trigger al_guardar before insert or update on public.questions
 -- Sin sesión no hay acceso a nada.
 revoke all on public.perfiles, public.people, public.evals, public.questions from public, anon, authenticated;
 grant select on public.perfiles, public.people, public.evals, public.questions to authenticated;
+-- La función «usuarios» crea y edita perfiles con la clave secreta.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.perfiles to service_role;
 grant insert (id, data), update (data), delete on public.people, public.evals, public.questions to authenticated;
 
 alter table public.perfiles enable row level security;

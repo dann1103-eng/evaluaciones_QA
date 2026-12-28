@@ -255,7 +255,7 @@ Entrada.lista.then(yo => {
 
   // ---------- Reportes ----------
   function vReportes() {
-    main.innerHTML = `<section class="glass"><div class="bar"><label>Área<select id="f-area"></select></label><label>Período<select id="f-period"></select></label><div class="acts" id="dl"><button data-a="csv">Descargar notas</button><button data-a="csv2">Descargar respuestas</button></div></div><div id="figs"></div></section><div class="seg tabs" id="rtabs"></div><section class="glass" id="rep"></section>`;
+    main.innerHTML = `<section class="glass"><div class="bar"><label>Área<select id="f-area"></select></label><label>Período<select id="f-period"></select></label><div class="acts" id="dl"><button data-a="csv">Descargar notas</button><button data-a="csv2">Descargar respuestas</button>${soloAdmin('<button class="txt" data-a="purga">Borrar evaluaciones</button>')}</div></div><div id="figs"></div></section><div class="seg tabs" id="rtabs"></div><section class="glass" id="rep"></section>`;
     fillFilters(); rep();
   }
   function rep() {
@@ -277,15 +277,73 @@ Entrada.lista.then(yo => {
     $('#rep').innerHTML = sec[rsec]();
     document.querySelectorAll('#rep details').forEach(d => { if (openT.includes(d.dataset.k)) d.open = true; });
   }
-  async function download(detail) {
-    const rows = rowsNow(), out = detail
+  async function download(detail, rows = rowsNow(), name = f.period) {
+    const out = detail
       ? [['Nombre', 'Área', 'Fecha', 'Pregunta', 'Tema', 'Crítica', 'Calificación', 'Puntos', 'Causa', 'Qué respondió', 'Evaluó']]
       : [['Nombre', 'Área', 'Puesto', 'Estado', 'Nota', 'Resultado', 'Falla crítica', 'Fecha', 'Tipo', 'Evaluó', 'Observaciones']];
     rows.forEach(({ p, ev }) => {
       if (detail) ev?.items.forEach(i => out.push([p.name, areaTxt(p), ev.date, i.q, i.tema, i.crit ? 'Sí' : 'No', ['No', 'Parcial', 'Sí'][i.s], i.s, i.causa, i.nota, ev.evaluador]));
       else out.push(ev ? [p.name, areaTxt(p), p.puesto, 'Evaluado', ev.nota, L.RES[L.result(ev.nota)].t, L.critFails(ev.items).length ? 'Sí' : 'No', ev.date, ev.tipo, ev.evaluador, ev.obs] : [p.name, areaTxt(p), p.puesto, 'Sin evaluar', '', '', '', '', '', '', '']);
     });
-    try { Datos.descargar({ filename: `${detail ? 'respuestas' : 'notas'}-${f.period}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
+    try { Datos.descargar({ filename: `${detail ? 'respuestas' : 'notas'}-${name}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
+  }
+
+  // ---------- Usuarios (solo administrador) ----------
+  let usus = [];
+  async function usuarios(aviso) {
+    openDlg(`<h2>Usuarios</h2><p id="u-lista">Cargando</p>`);
+    let html;
+    try {
+      usus = (await Datos.usuarios('listar')).sort((a, b) => (a.nombre || a.usuario).localeCompare(b.nombre || b.usuario, 'es'));
+      html = usus.map(u => `<div class="line"><span><b>${esc(u.nombre || u.usuario)}</b><br><small>${esc(u.usuario)}. ${u.rol === 'admin' ? 'Administrador' : u.rol ? 'Supervisor de ' + esc(u.area) : 'Sin permiso todavía'}</small></span><button data-a="uform" data-id="${esc(u.id)}">Editar</button></div>`).join('');
+    } catch (x) { html = `<p class="err">${uTexto(x)}</p>`; }
+    if (!dlg.open || !$('#u-lista')) return;
+    openDlg(`<h2>Usuarios</h2>${typeof aviso === 'string' ? `<p class="hecho" role="status">${esc(aviso)}</p>` : ''}<div>${html}</div><div class="acts"><button class="go" data-a="uform">Crear usuario</button><button data-a="close">Cerrar</button></div>`);
+  }
+  const uTexto = x => ({ usuario_repetido: 'Ya existe alguien con ese usuario.', clave_debil: 'La contraseña debe tener entre 10 y 72 caracteres y no ser muy común.', usuario: 'El usuario lleva de 3 a 30 letras o números, sin espacios ni ñ.', datos: 'Revisá el nombre, el rol y el área.', no_existe: 'Ese usuario ya no existe.', uno_mismo: 'No podés quitarte el permiso a vos mismo.', sin_permiso: 'Solo un administrador puede hacer esto.', sin_sesion: 'Tu sesión venció. Volvé a entrar.' }[x.codigo] || 'No se pudo completar. Revisá tu internet e intentá de nuevo.');
+  const uError = x => { const er = $('#uf-err'); if (er) { er.textContent = uTexto(x); er.hidden = false; } };
+  function uForm(id) {
+    const u = id ? usus.find(u => u.id === id) : { nombre: '', usuario: '', rol: 'supervisor', area: '' }, soyYo = id === yo.id;
+    openDlg(`<h2>${id ? 'Editar usuario' : 'Crear usuario'}</h2><form id="uf" data-id="${esc(id || '')}">
+      <label>Nombre completo<input id="uf-nombre" required maxlength="100" value="${esc(u.nombre)}" autocomplete="off"><small>Sale como quien evaluó.</small></label>
+      <label>Usuario<input id="uf-usuario" required value="${esc(u.usuario)}" ${id ? 'readonly' : ''} autocomplete="off" autocapitalize="none" spellcheck="false"><small>${id ? 'No se puede cambiar.' : 'Con esto entra a la app. Sin espacios.'}</small></label>
+      ${soyYo ? '' : `<label>Rol<select id="uf-rol">${opts([['supervisor', 'Supervisor'], ['admin', 'Administrador']], u.rol || 'supervisor')}</select><small>El supervisor evalúa solo a su área. El administrador ve y cambia todo, también los usuarios.</small></label>
+      <label id="uf-larea" ${u.rol === 'admin' ? 'hidden' : ''}>Área<select id="uf-area">${opts([['', 'Elegí un área'], ...new Set([...areas(), ...(u.area ? [u.area] : [])])], u.area)}</select></label>`}
+      <label>${id ? 'Contraseña nueva (opcional)' : 'Contraseña'}<input id="uf-clave" minlength="10" maxlength="72" ${id ? '' : 'required'} autocomplete="off" autocapitalize="none" spellcheck="false"><small>${id ? 'Dejala vacía para no cambiarla.' : 'Al menos 10 caracteres. Después puede cambiarla tocando su nombre.'}</small></label>
+      <p class="err" id="uf-err" role="alert" hidden></p>
+      <div class="acts"><button class="go">${id ? 'Guardar' : 'Crear usuario'}</button><button type="button" data-a="usuarios">Volver</button>${id && !soyYo ? `<button type="button" class="txt" data-a="delu" data-id="${esc(id)}">Quitar acceso</button>` : ''}</div></form>`);
+  }
+
+  // ---------- Borrar evaluaciones (solo administrador) ----------
+  // Se filtra para encontrarlas y se borra solo lo marcado, después de confirmar.
+  let bx = null;
+  const bxSel = () => evals.filter(e => bx.sel.has(e.id)).sort(L.byDate);
+  const bxFila = e => { const p = person(e.person); return `<span><b>${esc(p?.name || 'Persona borrada')}</b><small>${esc([fecha(e.date), p && areaTxt(p), 'evaluó ' + e.evaluador].filter(Boolean).join(', '))}</small></span>${tag(e.nota)}`; };
+  function purga() {
+    const n = {}; evals.forEach(e => { const m = e.date.slice(0, 7); n[m] = (n[m] || 0) + 1; });
+    openDlg(`<h2>Borrar evaluaciones</h2><p class="soft">Buscalas por período, área o nombre y marcá las que querés borrar. El personal y las preguntas no se tocan.</p>
+      <div class="bar"><label>Período<select id="x-per">${opts([['', `Todas las fechas (${evals.length})`], ...Object.keys(n).sort().reverse().map(m => [m, `${mesTxt(m)} (${n[m]})`]), ['rango', 'Entre dos fechas']], bx.per)}</select></label>
+      <label>Área<select id="x-area">${opts([['', 'Todas las áreas'], ...areas()], bx.area)}</select></label></div>
+      <div class="bar" id="x-rango" ${bx.per === 'rango' ? '' : 'hidden'}><label>Desde<input id="x-de" type="date" value="${esc(bx.de)}"></label><label>Hasta<input id="x-a" type="date" value="${esc(bx.a)}"></label></div>
+      <label>Nombre<input id="x-q" type="search" value="${esc(bx.q)}" placeholder="Buscar por nombre" autocomplete="off"></label>
+      <div id="x-list"></div><div class="acts"><button class="mal" data-a="purga2" id="x-go"></button><button data-a="close">Cancelar</button></div>`);
+    bxList();
+  }
+  const bxVis = () => { const q = norm(bx.q).trim(); return evals.filter(e => { const p = person(e.person);
+    return (!bx.per || (bx.per === 'rango' ? (!bx.de || e.date >= bx.de) && (!bx.a || e.date <= bx.a) : e.date.startsWith(bx.per))) && (!bx.area || p && L.areasOf(p).includes(bx.area)) && (!q || norm(p?.name).includes(q)); }).sort(L.byDate); };
+  function bxList() {
+    const v = bxVis(), on = v.filter(e => bx.sel.has(e.id)).length, t = bxSel().length;
+    $('#x-list').innerHTML = v.length ? `<label class="chk all"><input type="checkbox" id="x-all" ${on === v.length ? 'checked' : ''}>${v.length === 1 ? 'Marcar la que aparece' : `Marcar las ${v.length} que aparecen`}</label>
+      <ul class="borrar">${v.map(e => `<li><label class="chk"><input type="checkbox" data-x="${esc(e.id)}" ${bx.sel.has(e.id) ? 'checked' : ''}>${bxFila(e)}</label></li>`).join('')}</ul>${t > on ? `<p class="soft">También hay ${plural(t - on, 'marcada que no aparece', 'marcadas que no aparecen')} con estos filtros.</p>` : ''}` : `<p>${evals.length ? 'No hay evaluaciones con estos filtros.' : 'No hay evaluaciones guardadas.'}</p>`;
+    $('#x-all') && ($('#x-all').indeterminate = on > 0 && on < v.length);
+    $('#x-go').disabled = !t; $('#x-go').textContent = t ? `Borrar ${plural(t, 'evaluación', 'evaluaciones')}` : 'Marcá al menos una';
+  }
+  function purga2() {
+    const s = bxSel(), todas = s.length === evals.length && s.length > 1; if (!s.length) return purga();
+    openDlg(`<h2>¿Borrar ${plural(s.length, 'evaluación', 'evaluaciones')}?</h2><p class="alert">${todas ? 'Son todas las que hay guardadas. ' : ''}Se borran para todos los usuarios y no se pueden recuperar.</p>
+      <ul class="borrar">${s.map(e => `<li>${bxFila(e)}</li>`).join('')}</ul>
+      <form id="xf">${todas ? '<label>Escribí BORRAR para confirmar<input id="x-ok" autocomplete="off" autocapitalize="characters"></label>' : ''}<p class="err" id="x-err" hidden></p>
+      <div class="acts"><button class="go mal">Sí, ${s.length === 1 ? 'borrarla' : 'borrarlas'}</button><button type="button" data-a="purgacsv">Descargar una copia antes</button><button type="button" data-a="purga1">Volver</button></div></form>`);
   }
 
   // ---------- Preguntas ----------
@@ -342,10 +400,19 @@ Entrada.lista.then(yo => {
   }
 
   const acts = {
+    purga() { if (!admin || !allReady()) return; bx = { per: f.period === 'todo' || !evals.some(e => e.date.startsWith(f.period)) ? '' : f.period, area: areaF(), q: '', de: '', a: '', sel: new Set() }; purga(); }, purga1: () => purga(), purga2,
+    purgacsv: () => download(true, bxSel().map(ev => ({ p: person(ev.person) || { name: 'Persona borrada', area: '' }, ev })), 'borradas-' + L.today()),
     cuenta() {
-      openDlg(`<div><h2>${esc(yo.nombre)}</h2><p class="soft">${esc(yo.correo)}. ${admin ? 'Administrador' : 'Supervisor de ' + esc(yo.area)}</p></div>
+      openDlg(`<div><h2>${esc(yo.nombre)}</h2><p class="soft">Usuario: ${esc(yo.usuario)}. ${admin ? 'Administrador' : 'Supervisor de ' + esc(yo.area)}</p></div>
         <form id="cf"><label>Contraseña nueva<input id="c-1" type="password" minlength="10" required autocomplete="new-password"><small>Al menos 10 caracteres.</small></label><p class="err" id="c-err" hidden></p><div class="acts"><button class="go">Cambiar contraseña</button></div></form>
-        <div class="acts"><button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
+        <div class="acts">${soloAdmin('<button data-a="usuarios">Usuarios</button>')}<button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
+    },
+    usuarios, uform: d => uForm(d.id),
+    async delu(d) {
+      const u = usus.find(u => u.id === d.id), b = $('#dlgBody [data-a=delu]');
+      if (!$('#uf .alert')) { $('#uf .acts').insertAdjacentHTML('beforebegin', `<p class="alert">${esc(u.nombre || u.usuario)} ya no va a poder entrar. Sus evaluaciones se conservan.</p>`); b.textContent = 'Sí, quitar acceso'; return; }
+      b.disabled = true;
+      try { await Datos.usuarios('borrar', { id: u.id }); usuarios('Acceso quitado.'); } catch (x) { uError(x); b.disabled = false; }
     },
     salir() { if (draft && L.answered(draft.items).length && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay una evaluación sin guardar, la de ${esc(draft.name)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } Datos.salir(); },
     resume() { listo = null; dlg.close(); go('evaluar'); }, start: d => start(d.id), force: d => start(d.id, true), hist: d => hist(d.id), close: () => dlg.close(),
@@ -390,7 +457,7 @@ Entrada.lista.then(yo => {
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acts[b.dataset.a]?.(b.dataset); });
   document.addEventListener('input', e => {
     const t = e.target, v = t.value;
-    if (t.id === 's-q') { pick.q = v; pPick(); } else if (t.id === 'f-q') { f.q = v; pList(); } else if (t.id === 'b-q') { bf.q = v; bList(); } else if (t.id === 'k-q') pickList();
+    if (t.id === 'x-q') { bx.q = v; bxList(); } else if (t.id === 's-q') { pick.q = v; pPick(); } else if (t.id === 'f-q') { f.q = v; pList(); } else if (t.id === 'b-q') { bf.q = v; bList(); } else if (t.id === 'k-q') pickList();
     else if (t.id === 'i-text') { const r = L.parsePeople(v, areas(), people); $('#i-prev').textContent = v.trim() ? `${plural(r.out.length, 'persona nueva', 'personas nuevas')}.${r.dup.length ? ` ${plural(r.dup.length, 'repetida, no se agrega', 'repetidas, no se agregan')}.` : ''}${r.bad.length ? ` ${plural(r.bad.length, 'fila', 'filas')} sin nombre o sin área.` : ''}` : ''; }
     else if (draft && view === 'evaluar') {
       if (t.dataset.note) draft.items[t.dataset.note].nota = v; else if (t.id === 'e-eval') draft.evaluador = v; else if (t.id === 'e-obs') draft.obs = v; else if (t.id === 'e-date') draft.date = v; else if (t.id === 'e-tipo') draft.tipo = v; else return;
@@ -398,6 +465,16 @@ Entrada.lista.then(yo => {
     }
   });
   document.addEventListener('change', e => {
+    if (e.target.closest('#uf')) $('#uf-err').hidden = true;
+    if (e.target.id === 'uf-rol') { $('#uf-larea').hidden = e.target.value === 'admin'; return; }
+    const x = e.target, xk = { 'x-per': 'per', 'x-area': 'area', 'x-de': 'de', 'x-a': 'a' }[x.id];
+    if (xk) { bx[xk] = x.value; $('#x-rango').hidden = bx.per !== 'rango'; return bxList(); }
+    if (x.id === 'x-all' || x.dataset.x) {
+      const marcar = id => x.checked ? bx.sel.add(id) : bx.sel.delete(id);
+      x.dataset.x ? marcar(x.dataset.x) : bxVis().forEach(v => marcar(v.id));
+      const id = x.dataset.x, top = $('.borrar').scrollTop; bxList(); $('.borrar').scrollTop = top;
+      return (id ? [...document.querySelectorAll('[data-x]')].find(i => i.dataset.x === id) : $('#x-all'))?.focus({ preventScroll: true });
+    }
     if (e.target.id === 'v-sel') { vista = e.target.value; store.set('evq-vista', vista || null); bf.area = ''; vistaLista = true; return show(view); }
     const k = { 'f-area': 'area', 'f-estado': 'estado', 'f-period': 'period' }[e.target.id], b = { 'b-area': 'area', 'b-solo': 'solo' }[e.target.id];
     if (k) { f[k] = e.target.value; store.set('evq-filtros', { area: f.area }); view === 'reportes' ? rep() : pList(); } else if (b) { bf[b] = e.target.value; bList(); }
@@ -408,6 +485,24 @@ Entrada.lista.then(yo => {
       if (F.id === 'cf') {
         try { await Datos.cambiarClave($('#c-1').value); dlg.close(); toast('Contraseña cambiada.'); }
         catch (x) { const er = $('#c-err'); er.textContent = x.code === 'same_password' ? 'Es la misma contraseña de antes.' : x.code === 'weak_password' ? 'Esa contraseña es muy débil.' : 'No se pudo cambiar. Intentá de nuevo.'; er.hidden = false; }
+      } else if (F.id === 'uf') {
+        const id = F.dataset.id, rol = $('#uf-rol')?.value || 'admin', area = rol === 'supervisor' ? $('#uf-area').value : '', texto = btn.textContent;
+        $('#uf-err').hidden = true;
+        if (rol === 'supervisor' && !area) { $('#uf-err').textContent = 'Elegí el área que supervisa.'; $('#uf-err').hidden = false; return; }
+        btn.textContent = 'Guardando…';
+        try {
+          await Datos.usuarios(id ? 'editar' : 'crear', { id, nombre: val('#uf-nombre'), usuario: Datos.limpiarUsuario(val('#uf-usuario')), rol, area, clave: $('#uf-clave').value });
+          if (F.isConnected) usuarios(id ? 'Cambios guardados.' : 'Usuario creado.');
+        } catch (x) { if (F.isConnected) { uError(x); btn.textContent = texto; } }
+      } else if (F.id === 'xf') {
+        const er = $('#x-err'), ids = bxSel().map(v => v.id), ok = $('#x-ok');
+        if (ok && norm(ok.value).trim() !== 'borrar') { er.textContent = 'Escribí la palabra BORRAR para confirmar.'; er.hidden = false; return ok.focus(); }
+        btn.textContent = 'Borrando…';
+        const fuera = [], bien = await write(() => db.borrar('evals', ids, l => fuera.push(...l)));
+        if (draft?.edit && fuera.includes(draft.edit)) { draft = null; saveDraft(); }
+        if (!F.isConnected) return;
+        if (bien) { openDlg(`<div class="hecho" role="status"><h2>${plural(fuera.length, 'evaluación borrada', 'evaluaciones borradas')}</h2><p>${evals.length ? `${evals.length === 1 ? 'Queda' : 'Quedan'} ${plural(evals.length, 'guardada', 'guardadas')}.` : 'Ya no queda ninguna guardada.'}</p></div><div class="acts"><button class="go" data-a="close">Listo</button></div>`); $('#dlgBody .go').focus(); }
+        else { btn.textContent = 'Reintentar'; er.textContent = fuera.length ? `Se borraron ${fuera.length} de ${ids.length}. Reintentá para borrar las demás.` : 'No se borró ninguna. Intentá de nuevo.'; er.hidden = false; }
       } else if (F.id === 'pf') {
         const id = F.dataset.id, name = val('#p-name').replace(/\s+/g, ' '), a = val('#p-area'), er = $('#p-err');
         if (!name || !a) return;

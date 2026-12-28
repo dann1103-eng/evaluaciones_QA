@@ -6,16 +6,16 @@ const Entrada = (() => {
 
   function formulario() {
     tarjeta(`<h1>Evaluaciones de calidad</h1><p class="soft">Entrá con el usuario que te dio el encargado de calidad.</p>
-      <form id="entrar"><label>Correo<input id="u-correo" type="email" required autocomplete="username"></label>
+      <form id="entrar"><label>Usuario<input id="u-usuario" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label>Contraseña<input id="u-clave" type="password" required autocomplete="current-password"></label>
       <p class="err" id="u-err" role="alert" hidden></p><button class="go big">Entrar</button></form>`);
     document.querySelector('#entrar').addEventListener('submit', async e => {
       e.preventDefault(); e.stopPropagation();
       const b = e.target.querySelector('button'), er = document.querySelector('#u-err'); if (b.disabled) return;
       b.disabled = true; b.textContent = 'Entrando…'; er.hidden = true;
-      try { await Datos.entrar(document.querySelector('#u-correo').value.trim(), document.querySelector('#u-clave').value); await revisar(); }
+      try { await Datos.entrar(document.querySelector('#u-usuario').value, document.querySelector('#u-clave').value); await revisar(); }
       catch (x) {
-        er.textContent = x.code === 'invalid_credentials' ? 'El correo o la contraseña no coinciden.' : x.status === 429 ? 'Demasiados intentos. Esperá unos minutos.' : 'No se pudo entrar. Revisá tu internet e intentá de nuevo.';
+        er.textContent = x.code === 'invalid_credentials' ? 'El usuario o la contraseña no coinciden.' : x.status === 429 ? 'Demasiados intentos. Esperá unos minutos.' : 'No se pudo entrar. Revisá tu internet e intentá de nuevo.';
         er.hidden = false; b.disabled = false; b.textContent = 'Entrar';
       }
     });
