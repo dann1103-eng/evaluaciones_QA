@@ -41,6 +41,18 @@ create table if not exists public.questions (
   updated_at timestamptz not null default clock_timestamp()
 );
 
+-- Grupos de enfoque: reuniones cortas con parte del personal de un área.
+create table if not exists public.grupos (
+  id text primary key check (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  data jsonb not null check (
+    jsonb_typeof(data) = 'object' and pg_column_size(data) < 100000
+    and coalesce(data ->> 'tema', '') <> '' and coalesce(data ->> 'area', '') <> ''
+    and coalesce(jsonb_typeof(data -> 'asistentes') = 'array' and data -> 'asistentes' <> '[]', false)
+    and coalesce(data ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$', false)),
+  creado_por uuid default auth.uid(),
+  updated_at timestamptz not null default clock_timestamp()
+);
+
 -- Funciones de permiso. Corren con privilegios propios para poder leer los perfiles y las personas.
 create or replace function privado.es_admin() returns boolean
 language sql stable security definer set search_path = '' as
@@ -58,13 +70,19 @@ revoke all on all functions in schema privado from public, anon;
 grant usage on schema privado to authenticated;
 grant execute on function privado.es_admin(), privado.mi_area(), privado.ve_persona(text) to authenticated;
 
--- Fecha de cambio, y el nombre del supervisor siempre es el de su perfil.
+-- Fecha de cambio, y el nombre del supervisor siempre es el de su perfil: quien evaluó, quien dirigió el grupo o quien agregó la pregunta.
+-- A un grupo solo puede sumar gente que ve; quien ya estaba anotado se queda aunque después cambie de área.
 create or replace function privado.al_guardar() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare campo text := case tg_table_name when 'evals' then 'evaluador' when 'grupos' then 'dirige' when 'questions' then 'autor' end;
 begin
   new.updated_at := clock_timestamp();
-  if tg_table_name = 'evals' and privado.mi_area() is not null then
-    new.data := jsonb_set(new.data, '{evaluador}', to_jsonb((select nombre from public.perfiles where id = auth.uid())));
+  if campo is not null and privado.mi_area() is not null then
+    new.data := jsonb_set(new.data, array[campo], to_jsonb((select nombre from public.perfiles where id = auth.uid())));
+    if tg_table_name = 'grupos' and jsonb_typeof(new.data -> 'asistentes') = 'array' and exists (
+      select 1 from jsonb_array_elements_text(new.data -> 'asistentes') a
+      where not privado.ve_persona(a) and not (tg_op = 'UPDATE' and old.data -> 'asistentes' ? a)
+    ) then raise exception 'Hay asistentes de otra área' using errcode = '42501'; end if;
   end if;
   return new;
 end $$;
@@ -73,19 +91,21 @@ revoke all on function privado.al_guardar() from public, anon;
 create or replace trigger al_guardar before insert or update on public.people for each row execute function privado.al_guardar();
 create or replace trigger al_guardar before insert or update on public.evals for each row execute function privado.al_guardar();
 create or replace trigger al_guardar before insert or update on public.questions for each row execute function privado.al_guardar();
+create or replace trigger al_guardar before insert or update on public.grupos for each row execute function privado.al_guardar();
 
 -- Sin sesión no hay acceso a nada.
-revoke all on public.perfiles, public.people, public.evals, public.questions from public, anon, authenticated;
-grant select on public.perfiles, public.people, public.evals, public.questions to authenticated;
+revoke all on public.perfiles, public.people, public.evals, public.questions, public.grupos from public, anon, authenticated;
+grant select on public.perfiles, public.people, public.evals, public.questions, public.grupos to authenticated;
 -- La función «usuarios» crea y edita perfiles con la clave secreta.
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.perfiles to service_role;
-grant insert (id, data), update (data), delete on public.people, public.evals, public.questions to authenticated;
+grant insert (id, data), update (data), delete on public.people, public.evals, public.questions, public.grupos to authenticated;
 
 alter table public.perfiles enable row level security;
 alter table public.people enable row level security;
 alter table public.evals enable row level security;
 alter table public.questions enable row level security;
+alter table public.grupos enable row level security;
 
 drop policy if exists "ver mi perfil" on public.perfiles;
 create policy "ver mi perfil" on public.perfiles for select to authenticated using (id = (select auth.uid()));
@@ -107,7 +127,22 @@ drop policy if exists "corregir las mias" on public.evals;
 create policy "corregir las mias" on public.evals for update to authenticated using (creado_por = (select auth.uid()) and privado.ve_persona(person)) with check (creado_por = (select auth.uid()) and privado.ve_persona(data ->> 'person'));
 
 -- Preguntas: el supervisor lee las comunes y las de su área, no las que se le hacen a él como supervisor.
+-- Agrega nuevas para su área y corrige solo las que él agregó.
 drop policy if exists "preguntas admin" on public.questions;
 create policy "preguntas admin" on public.questions for all to authenticated using ((select privado.es_admin())) with check ((select privado.es_admin()));
 drop policy if exists "preguntas de mi area" on public.questions;
 create policy "preguntas de mi area" on public.questions for select to authenticated using ((select privado.mi_area()) is not null and (data ->> 'area' = 'Todas' or (select privado.mi_area()) in (data ->> 'area', data ->> 'area2')));
+drop policy if exists "agregar preguntas a mi area" on public.questions;
+create policy "agregar preguntas a mi area" on public.questions for insert to authenticated with check (data ->> 'area' = (select privado.mi_area()) and coalesce(data ->> 'area2', '') = '' and creado_por = (select auth.uid()));
+drop policy if exists "corregir mis preguntas" on public.questions;
+create policy "corregir mis preguntas" on public.questions for update to authenticated using (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area())) with check (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area()) and coalesce(data ->> 'area2', '') = '');
+
+-- Grupos de enfoque: el supervisor ve los de su área, registra nuevos y corrige los suyos. No borra.
+drop policy if exists "grupos admin" on public.grupos;
+create policy "grupos admin" on public.grupos for all to authenticated using ((select privado.es_admin())) with check ((select privado.es_admin()));
+drop policy if exists "ver grupos de mi area" on public.grupos;
+create policy "ver grupos de mi area" on public.grupos for select to authenticated using (data ->> 'area' = (select privado.mi_area()));
+drop policy if exists "registrar grupos de mi area" on public.grupos;
+create policy "registrar grupos de mi area" on public.grupos for insert to authenticated with check (data ->> 'area' = (select privado.mi_area()) and creado_por = (select auth.uid()));
+drop policy if exists "corregir mis grupos" on public.grupos;
+create policy "corregir mis grupos" on public.grupos for update to authenticated using (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area())) with check (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area()));
