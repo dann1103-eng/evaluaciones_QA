@@ -138,13 +138,6 @@ const Logic = (() => {
     return { out, dup, bad };
   }
 
-  const csv = rows => '\ufeff' + rows.map(r => r.map(v => {
-    v = v == null ? '' : v;
-    if (typeof v === 'string' && /^[=+\-@\t]/.test(v)) v = "'" + v;
-    v = String(v);
-    return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-  }).join(',')).join('\r\n');
-
-  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, eligible, draw, byDate, inPeriod, roster, report, parsePeople, csv };
+  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, eligible, draw, byDate, inPeriod, roster, report, parsePeople };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

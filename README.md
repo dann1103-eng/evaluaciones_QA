@@ -35,15 +35,18 @@ update auth.users set encrypted_password = extensions.crypt('CONTRASEÑA-TEMPORA
 where email = 'usuario@evaluaciones.local';
 ```
 
-## Borrar evaluaciones
+## Borrar evaluaciones y grupos
 
-Solo el administrador, en **Reportes, Borrar evaluaciones**. Se filtra por mes, fechas, área o nombre, se marcan y se confirma. No se pueden recuperar.
+Solo el administrador, en **Reportes, Borrar evaluaciones** y en **Grupos, Borrar grupos**. Se filtra por mes, fechas, área o nombre, se marcan y se confirma. No se pueden recuperar.
 
 ## Archivos
 
 - `logic.js`: nota, sorteo de preguntas y reportes. Sin pantalla ni red.
+- `excel.js`: arma los archivos de Excel que se descargan, sin librerías.
 - `app.js`: pantallas.
 - `datos.js`: conexión con Supabase.
 - `entrada.js`: inicio de sesión.
 - `supabase/functions/usuarios/index.ts`: función que crea y cambia usuarios. Corre en Supabase con la clave secreta, que nunca llega al navegador.
 - `vendor/supabase.js`: cliente oficial `@supabase/supabase-js` 2.121.0, sin modificar.
+
+Al publicar un cambio, subí también el número `?v=` de `index.html`, para que nadie se quede con archivos viejos en el navegador.

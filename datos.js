@@ -90,9 +90,9 @@ const Datos = (() => {
     }),
   };
 
-  function descargar({ filename, data }) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv;charset=utf-8' })); a.download = filename; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  function descargar(nombre, archivo) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = nombre; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
   // Devuelve null sin sesión, y { rol: '' } si el usuario existe pero nadie le dio permiso.

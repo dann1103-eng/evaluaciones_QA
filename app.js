@@ -277,15 +277,19 @@ Entrada.lista.then(yo => {
     $('#rep').innerHTML = sec[rsec]();
     document.querySelectorAll('#rep details').forEach(d => { if (openT.includes(d.dataset.k)) d.open = true; });
   }
-  async function download(detail, rows = rowsNow(), name = f.period) {
-    const out = detail
-      ? [['Nombre', 'Área', 'Fecha', 'Pregunta', 'Tema', 'Crítica', 'Calificación', 'Puntos', 'Causa', 'Qué respondió', 'Evaluó']]
-      : [['Nombre', 'Área', 'Puesto', 'Estado', 'Nota', 'Resultado', 'Falla crítica', 'Fecha', 'Tipo', 'Evaluó', 'Observaciones']];
-    rows.forEach(({ p, ev }) => {
-      if (detail) ev?.items.forEach(i => out.push([p.name, areaTxt(p), ev.date, i.q, i.tema, i.crit ? 'Sí' : 'No', ['No', 'Parcial', 'Sí'][i.s], i.s, i.causa, i.nota, ev.evaluador]));
-      else out.push(ev ? [p.name, areaTxt(p), p.puesto, 'Evaluado', ev.nota, L.RES[L.result(ev.nota)].t, L.critFails(ev.items).length ? 'Sí' : 'No', ev.date, ev.tipo, ev.evaluador, ev.obs] : [p.name, areaTxt(p), p.puesto, 'Sin evaluar', '', '', '', '', '', '', '']);
-    });
-    try { Datos.descargar({ filename: `${detail ? 'respuestas' : 'notas'}-${name}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
+  function bajar(nombre, hojas) { try { Datos.descargar(nombre + '.xlsx', Excel.libro(hojas)); } catch { toast('No se descargó el archivo.'); } }
+  const textoAmbito = () => `${areaF() || 'Todas las áreas'}, ${mesTxt(f.period)}`;
+  function download(detail, rows = rowsNow(), name = f.period, detalle = textoAmbito()) {
+    const sino = v => v ? 'Sí' : 'No';
+    bajar(`${detail ? 'respuestas' : 'notas'}-${name}`, [detail ? {
+      nombre: 'Respuestas', titulo: 'Respuestas de las evaluaciones', detalle,
+      cols: [{ t: 'Nombre', w: 32 }, { t: 'Área', w: 20 }, { t: 'Fecha', w: 13, tipo: 'fecha' }, { t: 'Pregunta', w: 55 }, { t: 'Tema', w: 24 }, { t: 'Crítica', w: 11, tipo: 'centro' }, { t: 'Calificación', w: 15, tipo: 'centro' }, { t: 'Puntos', w: 11, tipo: 'centro' }, { t: 'Causa', w: 18 }, { t: 'Qué respondió', w: 40 }, { t: 'Evaluó', w: 26 }],
+      filas: rows.flatMap(({ p, ev }) => ev ? ev.items.map(i => [p.name, areaTxt(p), ev.date, i.q, i.tema, sino(i.crit), { v: ['No', 'Parcial', 'Sí'][i.s], color: ['rec', 'ref', 'ok'][i.s] }, i.s, i.causa, i.nota, ev.evaluador]) : []),
+    } : {
+      nombre: 'Notas', titulo: 'Notas de las evaluaciones', detalle,
+      cols: [{ t: 'Nombre', w: 32 }, { t: 'Área', w: 20 }, { t: 'Puesto', w: 24 }, { t: 'Nota', w: 10, tipo: 'centro' }, { t: 'Resultado', w: 17, tipo: 'centro' }, { t: 'Falla crítica', w: 14, tipo: 'centro' }, { t: 'Fecha', w: 13, tipo: 'fecha' }, { t: 'Tipo', w: 15 }, { t: 'Evaluó', w: 26 }, { t: 'Observaciones', w: 45 }],
+      filas: rows.map(({ p, ev }) => ev ? [p.name, areaTxt(p), p.puesto, { v: ev.nota, color: L.result(ev.nota) }, L.RES[L.result(ev.nota)].t, sino(L.critFails(ev.items).length), ev.date, ev.tipo, ev.evaluador, ev.obs] : [p.name, areaTxt(p), p.puesto, '', 'Sin evaluar', '', '', '', '', '']),
+    }]);
   }
 
   // ---------- Grupos de enfoque ----------
@@ -293,7 +297,7 @@ Entrada.lista.then(yo => {
   const gVis = () => (grupos || []).filter(g => L.inPeriod(g, f.period) && (!areaF() || g.area === areaF())).sort(L.byDate);
   const gPuede = g => admin || Datos.esMia('grupos', g.id) && g.area === yo.area;
   function vGrupos() {
-    main.innerHTML = `<section class="glass"><div class="bar"><label>Área<select id="f-area"></select></label><label>Período<select id="f-period"></select></label><div class="acts"><button class="go" data-a="gform">Registrar grupo</button><button data-a="gcsv">Descargar asistencia</button></div></div><div id="g-res"></div></section><section class="glass" id="g-lista"></section><section class="glass" id="g-gente"></section>`;
+    main.innerHTML = `<section class="glass"><div class="bar"><label>Área<select id="f-area"></select></label><label>Período<select id="f-period"></select></label><div class="acts"><button class="go" data-a="gform">Registrar grupo</button><button data-a="gcsv">Descargar asistencia</button>${soloAdmin('<button class="txt" data-a="purgag">Borrar grupos</button>')}</div></div><div id="g-res"></div></section><section class="glass" id="g-lista"></section><section class="glass" id="g-gente"></section>`;
     fillFilters(); pGrupos();
   }
   function pGrupos() {
@@ -332,11 +336,23 @@ Entrada.lista.then(yo => {
     $('#g-asis').innerHTML = ps.length ? `<label class="chk all"><input type="checkbox" id="g-all" ${on === ps.length ? 'checked' : ''}><span>Marcar a todos<small>${on} de ${ps.length}</small></span></label><ul class="borrar">${ps.map(p => `<li><label class="chk"><input type="checkbox" data-g="${esc(p.id)}" ${gx.sel.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}<small>${esc(p.puesto || areaTxt(p))}</small></span></label></li>`).join('')}</ul>` : `<p class="soft">${gx.area ? 'Esa área no tiene personal cargado.' : 'Elegí primero el área.'}</p>`;
     $('#g-all') && ($('#g-all').indeterminate = on > 0 && on < ps.length);
   }
-  function gCsv() {
-    const out = [['Fecha', 'Tema', 'Área', 'Dirigió', 'Asistente', 'Área del asistente', 'Puesto', 'Notas']];
-    gVis().forEach(g => g.asistentes.forEach(a => { const p = person(a); out.push([g.date, g.tema, g.area, g.dirige, p?.name || 'Persona que ya no aparece', p ? areaTxt(p) : '', p?.puesto || '', g.notas]); }));
-    if (out.length === 1) return toast('No hay reuniones en este período.');
-    try { Datos.descargar({ filename: `grupos-${f.period}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
+  // Una hoja de control con una columna por reunión, y otra con el detalle de cada reunión.
+  function gExcel(v = gVis(), name = f.period, detalle = textoAmbito()) {
+    if (!v.length) return toast('No hay reuniones en este período.');
+    v = [...v].reverse();
+    const van = new Set(v.flatMap(g => g.asistentes)), corta = d => d.split('-').reverse().join('/');
+    const gente = [...new Set([...rowsNow().map(r => r.p.id), ...van])].map(id => person(id) || { id, name: 'Persona que ya no aparece', area: '', puesto: '' }).sort((a, b) => !a.area - !b.area || a.area.localeCompare(b.area, 'es') || a.name.localeCompare(b.name, 'es'));
+    const nombres = g => g.asistentes.map(a => person(a)?.name || 'Persona que ya no aparece').sort((a, b) => a.localeCompare(b, 'es'));
+    bajar(`grupos-de-enfoque-${name}`, [{
+      nombre: 'Asistencia', titulo: 'Asistencia a grupos de enfoque', detalle: `${detalle}. ${plural(v.length, 'reunión', 'reuniones')}, asistieron ${van.size} de ${plural(gente.length, 'persona', 'personas')}`,
+      cols: [{ t: 'Nombre', w: 34 }, { t: 'Área', w: 20 }, { t: 'Puesto', w: 26 }, { t: 'Veces', w: 11, tipo: 'centro' }, ...v.map(g => ({ t: `${corta(g.date)}\n${g.tema}`, w: 20, tipo: 'centro' }))],
+      filas: gente.map(p => { const si = v.map(g => g.asistentes.includes(p.id)), n = si.filter(Boolean).length; return [p.name, areaTxt(p), p.puesto, n || { v: 0, color: 'rec' }, ...si.map(x => x ? { v: 'Asistió', color: 'ok' } : '')]; }),
+      pie: ['Total de asistentes', '', '', van.size, ...v.map(g => g.asistentes.length)],
+    }, {
+      nombre: 'Reuniones', titulo: 'Reuniones de grupos de enfoque', detalle,
+      cols: [{ t: 'Fecha', w: 13, tipo: 'fecha' }, { t: 'Tema', w: 32 }, { t: 'Área', w: 20 }, { t: 'Dirigió', w: 28 }, { t: 'Asistentes', w: 14, tipo: 'centro' }, { t: 'Quiénes asistieron', w: 40 }, { t: 'Notas o acuerdos', w: 50 }],
+      filas: v.map(g => [g.date, g.tema, g.area, g.dirige, g.asistentes.length, nombres(g).join('\n'), g.notas]),
+    }]);
   }
 
   // ---------- Usuarios (solo administrador) ----------
@@ -365,36 +381,53 @@ Entrada.lista.then(yo => {
       <div class="acts"><button class="go">${id ? 'Guardar' : 'Crear usuario'}</button><button type="button" data-a="usuarios">Volver</button>${id && !soyYo ? `<button type="button" class="txt" data-a="delu" data-id="${esc(id)}">Quitar acceso</button>` : ''}</div></form>`);
   }
 
-  // ---------- Borrar evaluaciones (solo administrador) ----------
-  // Se filtra para encontrarlas y se borra solo lo marcado, después de confirmar.
+  // ---------- Borrar evaluaciones o grupos (solo administrador) ----------
+  // Se filtra para encontrar lo que sobra y se borra solo lo marcado, después de confirmar.
   let bx = null;
-  const bxSel = () => evals.filter(e => bx.sel.has(e.id)).sort(L.byDate);
-  const bxFila = e => { const p = person(e.person); return `<span><b>${esc(p?.name || 'Persona borrada')}</b><small>${esc([fecha(e.date), p && areaTxt(p), 'evaluó ' + e.evaluador].filter(Boolean).join(', '))}</small></span>${tag(e.nota)}`; };
+  const BORRA = {
+    evals: {
+      lista: () => evals, titulo: 'Borrar evaluaciones', cuantos: n => plural(n, 'evaluación', 'evaluaciones'), o: 'a', buscar: 'Nombre', pista: 'Buscar por nombre', resto: 'El personal y las preguntas no se tocan.',
+      area: e => { const p = person(e.person); return p ? L.areasOf(p) : []; }, texto: e => person(e.person)?.name,
+      fila: e => { const p = person(e.person); return `<span><b>${esc(p?.name || 'Persona borrada')}</b><small>${esc([fecha(e.date), p && areaTxt(p), 'evaluó ' + e.evaluador].filter(Boolean).join(', '))}</small></span>${tag(e.nota)}`; },
+      copia: s => download(true, s.map(ev => ({ p: person(ev.person) || { name: 'Persona borrada', area: '' }, ev })), 'borradas-' + L.today(), 'Copia antes de borrar'),
+    },
+    grupos: {
+      lista: () => grupos, titulo: 'Borrar grupos de enfoque', cuantos: n => plural(n, 'grupo', 'grupos'), o: 'o', buscar: 'Tema o persona', pista: 'Tema, quien dirigió o quien asistió', resto: 'El personal y las evaluaciones no se tocan.',
+      area: g => [g.area], texto: g => [g.tema, g.dirige, ...g.asistentes.map(a => person(a)?.name)].join(' '),
+      fila: g => `<span><b>${esc(g.tema)}</b><small>${esc([fecha(g.date), g.area, 'dirigió ' + g.dirige].join(', '))}</small></span><small>${plural(g.asistentes.length, 'asistente', 'asistentes')}</small>`,
+      copia: s => gExcel(s, 'borrados-' + L.today(), 'Copia antes de borrar'),
+    },
+  };
+  const bt = () => BORRA[bx.tipo], bxSel = () => bt().lista().filter(e => bx.sel.has(e.id)).sort(L.byDate);
+  function abrirBorrar(tipo) {
+    const l = BORRA[tipo].lista(); if (!admin || !l || !allReady()) return;
+    bx = { tipo, per: f.period === 'todo' || !l.some(e => e.date.startsWith(f.period)) ? '' : f.period, area: areaF(), q: '', de: '', a: '', sel: new Set() }; purga();
+  }
   function purga() {
-    const n = {}; evals.forEach(e => { const m = e.date.slice(0, 7); n[m] = (n[m] || 0) + 1; });
-    openDlg(`<h2>Borrar evaluaciones</h2><p class="soft">Buscalas por período, área o nombre y marcá las que querés borrar. El personal y las preguntas no se tocan.</p>
-      <div class="bar"><label>Período<select id="x-per">${opts([['', `Todas las fechas (${evals.length})`], ...Object.keys(n).sort().reverse().map(m => [m, `${mesTxt(m)} (${n[m]})`]), ['rango', 'Entre dos fechas']], bx.per)}</select></label>
+    const T = bt(), l = T.lista(), n = {}; l.forEach(e => { const m = e.date.slice(0, 7); n[m] = (n[m] || 0) + 1; });
+    openDlg(`<h2>${T.titulo}</h2><p class="soft">Filtrá para encontrarl${T.o}s y marcá l${T.o}s que querés borrar. ${T.resto}</p>
+      <div class="bar"><label>Período<select id="x-per">${opts([['', `Todas las fechas (${l.length})`], ...Object.keys(n).sort().reverse().map(m => [m, `${mesTxt(m)} (${n[m]})`]), ['rango', 'Entre dos fechas']], bx.per)}</select></label>
       <label>Área<select id="x-area">${opts([['', 'Todas las áreas'], ...areas()], bx.area)}</select></label></div>
       <div class="bar" id="x-rango" ${bx.per === 'rango' ? '' : 'hidden'}><label>Desde<input id="x-de" type="date" value="${esc(bx.de)}"></label><label>Hasta<input id="x-a" type="date" value="${esc(bx.a)}"></label></div>
-      <label>Nombre<input id="x-q" type="search" value="${esc(bx.q)}" placeholder="Buscar por nombre" autocomplete="off"></label>
+      <label>${T.buscar}<input id="x-q" type="search" value="${esc(bx.q)}" placeholder="${T.pista}" autocomplete="off"></label>
       <div id="x-list"></div><div class="acts"><button class="mal" data-a="purga2" id="x-go"></button><button data-a="close">Cancelar</button></div>`);
     bxList();
   }
-  const bxVis = () => { const q = norm(bx.q).trim(); return evals.filter(e => { const p = person(e.person);
-    return (!bx.per || (bx.per === 'rango' ? (!bx.de || e.date >= bx.de) && (!bx.a || e.date <= bx.a) : e.date.startsWith(bx.per))) && (!bx.area || p && L.areasOf(p).includes(bx.area)) && (!q || norm(p?.name).includes(q)); }).sort(L.byDate); };
+  const bxVis = () => { const T = bt(), q = norm(bx.q).trim(); return T.lista().filter(e =>
+    (!bx.per || (bx.per === 'rango' ? (!bx.de || e.date >= bx.de) && (!bx.a || e.date <= bx.a) : e.date.startsWith(bx.per))) && (!bx.area || T.area(e).includes(bx.area)) && (!q || norm(T.texto(e)).includes(q))).sort(L.byDate); };
   function bxList() {
-    const v = bxVis(), on = v.filter(e => bx.sel.has(e.id)).length, t = bxSel().length;
-    $('#x-list').innerHTML = v.length ? `<label class="chk all"><input type="checkbox" id="x-all" ${on === v.length ? 'checked' : ''}>${v.length === 1 ? 'Marcar la que aparece' : `Marcar las ${v.length} que aparecen`}</label>
-      <ul class="borrar">${v.map(e => `<li><label class="chk"><input type="checkbox" data-x="${esc(e.id)}" ${bx.sel.has(e.id) ? 'checked' : ''}>${bxFila(e)}</label></li>`).join('')}</ul>${t > on ? `<p class="soft">También hay ${plural(t - on, 'marcada que no aparece', 'marcadas que no aparecen')} con estos filtros.</p>` : ''}` : `<p>${evals.length ? 'No hay evaluaciones con estos filtros.' : 'No hay evaluaciones guardadas.'}</p>`;
+    const T = bt(), v = bxVis(), on = v.filter(e => bx.sel.has(e.id)).length, t = bxSel().length;
+    $('#x-list').innerHTML = v.length ? `<label class="chk all"><input type="checkbox" id="x-all" ${on === v.length ? 'checked' : ''}>${v.length === 1 ? `Marcar ${T.o === 'a' ? 'la' : 'el'} que aparece` : `Marcar l${T.o}s ${v.length} que aparecen`}</label>
+      <ul class="borrar">${v.map(e => `<li><label class="chk"><input type="checkbox" data-x="${esc(e.id)}" ${bx.sel.has(e.id) ? 'checked' : ''}>${T.fila(e)}</label></li>`).join('')}</ul>${t > on ? `<p class="soft">También hay ${plural(t - on, `marcad${T.o} que no aparece`, `marcad${T.o}s que no aparecen`)} con estos filtros.</p>` : ''}` : `<p>${T.lista().length ? `No hay ${T.cuantos(0).slice(2)} con estos filtros.` : `No hay ${T.cuantos(0).slice(2)} guardad${T.o}s.`}</p>`;
     $('#x-all') && ($('#x-all').indeterminate = on > 0 && on < v.length);
-    $('#x-go').disabled = !t; $('#x-go').textContent = t ? `Borrar ${plural(t, 'evaluación', 'evaluaciones')}` : 'Marcá al menos una';
+    $('#x-go').disabled = !t; $('#x-go').textContent = t ? `Borrar ${T.cuantos(t)}` : `Marcá al menos un${T.o}`;
   }
   function purga2() {
-    const s = bxSel(), todas = s.length === evals.length && s.length > 1; if (!s.length) return purga();
-    openDlg(`<h2>¿Borrar ${plural(s.length, 'evaluación', 'evaluaciones')}?</h2><p class="alert">${todas ? 'Son todas las que hay guardadas. ' : ''}Se borran para todos los usuarios y no se pueden recuperar.</p>
-      <ul class="borrar">${s.map(e => `<li>${bxFila(e)}</li>`).join('')}</ul>
+    const T = bt(), s = bxSel(), todas = s.length === T.lista().length && s.length > 1; if (!s.length) return purga();
+    openDlg(`<h2>¿Borrar ${T.cuantos(s.length)}?</h2><p class="alert">${todas ? `Son tod${T.o}s l${T.o}s que hay guardad${T.o}s. ` : ''}Se ${s.length === 1 ? 'borra para todos los usuarios y no se puede' : 'borran para todos los usuarios y no se pueden'} recuperar.</p>
+      <ul class="borrar">${s.map(e => `<li>${T.fila(e)}</li>`).join('')}</ul>
       <form id="xf">${todas ? '<label>Escribí BORRAR para confirmar<input id="x-ok" autocomplete="off" autocapitalize="characters"></label>' : ''}<p class="err" id="x-err" hidden></p>
-      <div class="acts"><button class="go mal">Sí, ${s.length === 1 ? 'borrarla' : 'borrarlas'}</button><button type="button" data-a="purgacsv">Descargar una copia antes</button><button type="button" data-a="purga1">Volver</button></div></form>`);
+      <div class="acts"><button class="go mal">Sí, borrarl${T.o}${s.length === 1 ? '' : 's'}</button><button type="button" data-a="purgacsv">Descargar una copia antes</button><button type="button" data-a="purga1">Volver</button></div></form>`);
   }
 
   // ---------- Preguntas ----------
@@ -452,14 +485,13 @@ Entrada.lista.then(yo => {
   }
 
   const acts = {
-    purga() { if (!admin || !allReady()) return; bx = { per: f.period === 'todo' || !evals.some(e => e.date.startsWith(f.period)) ? '' : f.period, area: areaF(), q: '', de: '', a: '', sel: new Set() }; purga(); }, purga1: () => purga(), purga2,
-    purgacsv: () => download(true, bxSel().map(ev => ({ p: person(ev.person) || { name: 'Persona borrada', area: '' }, ev })), 'borradas-' + L.today()),
+    purga: () => abrirBorrar('evals'), purgag: () => abrirBorrar('grupos'), purga1: () => purga(), purga2, purgacsv: () => bt().copia(bxSel()),
     cuenta() {
       openDlg(`<div><h2>${esc(yo.nombre)}</h2><p class="soft">Usuario: ${esc(yo.usuario)}. ${admin ? 'Administrador' : 'Supervisor de ' + esc(yo.area)}</p></div>
         <form id="cf"><label>Contraseña nueva<input id="c-1" type="password" minlength="10" required autocomplete="new-password"><small>Al menos 10 caracteres.</small></label><p class="err" id="c-err" hidden></p><div class="acts"><button class="go">Cambiar contraseña</button></div></form>
         <div class="acts">${soloAdmin('<button data-a="usuarios">Usuarios</button>')}<button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
     },
-    gform: d => { if (!grupos || !ready.people) return toast('Los grupos todavía están cargando.'); gForm(d.id); }, gcsv: gCsv, qnueva: () => qForm('', true),
+    gform: d => { if (!grupos || !ready.people) return toast('Los grupos todavía están cargando.'); gForm(d.id); }, gcsv: () => gExcel(), qnueva: () => qForm('', true),
     delg(d) { const g = grupos.find(g => g.id === d.id); if (g) write(() => db.doc('grupos/' + g.id).delete(), 'Grupo borrado.', () => write(() => db.doc('grupos/' + g.id).set(without(g)), 'Grupo recuperado.')); },
     usuarios, uform: d => uForm(d.id),
     async delu(d) {
@@ -572,11 +604,12 @@ Entrada.lista.then(yo => {
         const er = $('#x-err'), ids = bxSel().map(v => v.id), ok = $('#x-ok');
         if (ok && norm(ok.value).trim() !== 'borrar') { er.textContent = 'Escribí la palabra BORRAR para confirmar.'; er.hidden = false; return ok.focus(); }
         btn.textContent = 'Borrando…';
-        const fuera = [], bien = await write(() => db.borrar('evals', ids, l => fuera.push(...l)));
+        const fuera = [], bien = await write(() => db.borrar(bx.tipo, ids, l => fuera.push(...l)));
         if (draft?.edit && fuera.includes(draft.edit)) { draft = null; saveDraft(); }
         if (!F.isConnected) return;
-        if (bien) { openDlg(`<div class="hecho" role="status"><h2>${plural(fuera.length, 'evaluación borrada', 'evaluaciones borradas')}</h2><p>${evals.length ? `${evals.length === 1 ? 'Queda' : 'Quedan'} ${plural(evals.length, 'guardada', 'guardadas')}.` : 'Ya no queda ninguna guardada.'}</p></div><div class="acts"><button class="go" data-a="close">Listo</button></div>`); $('#dlgBody .go').focus(); }
-        else { btn.textContent = 'Reintentar'; er.textContent = fuera.length ? `Se borraron ${fuera.length} de ${ids.length}. Reintentá para borrar las demás.` : 'No se borró ninguna. Intentá de nuevo.'; er.hidden = false; }
+        const T = bt(), queda = T.lista().length;
+        if (bien) { openDlg(`<div class="hecho" role="status"><h2>${T.cuantos(fuera.length)} borrad${T.o}${fuera.length === 1 ? '' : 's'}</h2><p>${queda ? `${queda === 1 ? 'Queda' : 'Quedan'} ${T.cuantos(queda)}.` : `Ya no queda ${T.o === 'a' ? 'ninguna' : 'ninguno'} guardad${T.o}.`}</p></div><div class="acts"><button class="go" data-a="close">Listo</button></div>`); $('#dlgBody .go').focus(); }
+        else { btn.textContent = 'Reintentar'; er.textContent = fuera.length ? `Se borraron ${fuera.length} de ${ids.length}. Reintentá para borrar lo demás.` : 'No se borró nada. Intentá de nuevo.'; er.hidden = false; }
       } else if (F.id === 'pf') {
         const id = F.dataset.id, name = val('#p-name').replace(/\s+/g, ' '), a = val('#p-area'), er = $('#p-err');
         if (!name || !a) return;
