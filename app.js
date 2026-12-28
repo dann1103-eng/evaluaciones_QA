@@ -14,7 +14,7 @@ Entrada.lista.then(yo => {
   const TIPOS = ['Mensual', 'Inicial', 'Reevaluación'];
 
   const db = Datos.db;
-  let people = [], evals = [], over = [], draft = store.get('evq-draft'), busy = false, listo = null, rsec = 'faltan';
+  let people = [], evals = [], over = [], grupos = null, draft = store.get('evq-draft'), busy = false, listo = null, rsec = 'faltan';
   const ready = { people: false, evals: false, questions: false };
   const f = Object.assign({ area: '', q: '', estado: '', period: '' }, store.get('evq-filtros') || {});
   f.period = L.today().slice(0, 7); f.q = ''; f.estado = '';
@@ -39,7 +39,7 @@ Entrada.lista.then(yo => {
   const allReady = () => Object.values(ready).every(Boolean);
   const person = id => people.find(p => p.id === id);
   const opts = (list, sel) => list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`; }).join('');
-  const periods = () => { const s = new Set([L.today().slice(0, 7), f.period, ...evals.map(e => e.date.slice(0, 7))]); s.delete('todo'); return [...[...s].sort().reverse().map(p => [p, mesTxt(p)]), ['todo', 'Todo el historial']]; };
+  const periods = () => { const s = new Set([L.today().slice(0, 7), f.period, ...evals.map(e => e.date.slice(0, 7)), ...(grupos || []).map(g => g.date.slice(0, 7))]); s.delete('todo'); return [...[...s].sort().reverse().map(p => [p, mesTxt(p)]), ['todo', 'Todo el historial']]; };
   const tag = (nota) => { const r = L.result(nota); return `<span class="tag ${r}"><b>${nota}</b>${L.RES[r].t}</span>`; };
 
   // ---------- avisos ----------
@@ -177,7 +177,7 @@ Entrada.lista.then(yo => {
       <div class="ans" role="group" aria-label="Calificación">${b(2, 'Sí', 'y', prac ? 'Lo hace bien' : 'Respondió bien')}${i.crit ? '' : b(1, 'Parcial', 'p', 'Le faltó algo')}${b(0, 'No', 'n', prac ? 'No lo hace' : 'No supo')}</div>
       ${fail ? `<div class="why"><fieldset><legend>¿Por qué falló?</legend><div class="seg">${CAUSAS.map(c => `<button data-a="causa" data-v="${c}" aria-pressed="${i.causa === c}">${c}</button>`).join('')}</div></fieldset><label>${prac ? 'Qué hizo' : 'Qué respondió'} (opcional)<input id="n${n}" data-note="${n}" value="${esc(i.nota)}" autocomplete="off"></label></div>` : ''}
       <div class="foot"><button data-a="prev">Atrás</button><button class="go big" data-a="next">${n + 1 < t ? 'Siguiente' : 'Ver resultado'}</button></div>
-      <div class="mini"><button class="txt" data-a="swap">Cambiar pregunta</button><button class="txt" data-a="delq">Quitar pregunta</button>${salir()}</div></section>`);
+      <div class="mini"><button class="txt" data-a="swap">Cambiar pregunta</button><button class="txt" data-a="delq">Quitar pregunta</button><button class="txt" data-a="addq">Agregar otra</button>${salir()}</div></section>`);
   }
   function sResultado() {
     const it = draft.items, nota = L.pct(it), r = L.result(nota), cf = L.critFails(it).length, open = it.filter(i => i.s == null).length;
@@ -222,20 +222,20 @@ Entrada.lista.then(yo => {
   let histOpen = null;
   function hist(id) {
     const p = person(id); if (!p) return; histOpen = id;
-    const mine = evals.filter(e => e.person === id).sort(L.byDate);
+    const mine = evals.filter(e => e.person === id).sort(L.byDate), gs = (grupos || []).filter(g => g.asistentes.includes(id)).sort(L.byDate);
     openDlg(`<div><h2>${esc(p.name)}</h2><p class="soft">${esc([areaTxt(p), p.puesto, p.baja ? 'de baja desde ' + fecha(p.baja) : ''].filter(Boolean).join(', '))}</p></div>
       <div class="acts">${p.baja ? '' : `<button class="go" data-a="start" data-id="${esc(id)}">Evaluar</button>`}${soloAdmin(`<button data-a="person" data-id="${esc(id)}">Editar datos</button>`)}<button data-a="close">Cerrar</button></div>
       <div><h3>${mine.length ? plural(mine.length, 'evaluación', 'evaluaciones') : 'Todavía no tiene evaluaciones'}</h3>
       ${mine.map((e, k) => { const bad = e.items.filter(i => i.s < 2); return `<details ${k ? '' : 'open'}><summary>${tag(e.nota)} ${fecha(e.date)}, ${esc((e.tipo || '').toLowerCase())}${L.critFails(e.items).length ? ' <span class="crit">Falla crítica</span>' : ''}</summary>
         <div class="names"><p class="soft">Evaluó ${esc(e.evaluador)}. ${plural(e.items.length, 'punto', 'puntos')} de revisión.</p>
         ${bad.length ? `<ul>${bad.map(i => `<li><span>${esc(i.q)}<br><small>${esc([i.tema, i.causa, i.nota].filter(Boolean).join('. '))}</small></span><b>${i.s ? 'Parcial' : 'No'}</b></li>`).join('')}</ul>` : '<p>Respondió todo bien.</p>'}
-        ${e.obs ? `<p><b>Observaciones:</b> ${esc(e.obs)}</p>` : ''}<div class="acts">${admin || Datos.esMia('evals', e.id) ? `<button class="txt" data-a="edit" data-id="${esc(e.id)}">Corregir</button>` : ''}${soloAdmin(`<button class="txt" data-a="delev" data-id="${esc(e.id)}">Borrar</button>`)}</div></div></details>`; }).join('')}</div>`);
+        ${e.obs ? `<p><b>Observaciones:</b> ${esc(e.obs)}</p>` : ''}<div class="acts">${admin || Datos.esMia('evals', e.id) ? `<button class="txt" data-a="edit" data-id="${esc(e.id)}">Corregir</button>` : ''}${soloAdmin(`<button class="txt" data-a="delev" data-id="${esc(e.id)}">Borrar</button>`)}</div></div></details>`; }).join('')}</div>${gs.length ? `<div><h3>${plural(gs.length, 'grupo de enfoque', 'grupos de enfoque')}</h3>${gs.map(g => `<div class="line"><span>${esc(g.tema)}</span><small>${fecha(g.date)}</small></div>`).join('')}</div>` : ''}`);
   }
   dlg.addEventListener('close', () => { histOpen = null; document.body.append($('#toast')); });
 
   function personForm(id) {
     const p = id ? person(id) : { name: '', area: areaF() || 'Limpieza', puesto: '', sup: false };
-    const has = id && evals.some(e => e.person === id); histOpen = null;
+    const has = id && (evals.some(e => e.person === id) || (grupos || []).some(g => g.asistentes.includes(id))); histOpen = null;
     openDlg(`<h2>${id ? 'Editar datos' : 'Agregar persona'}</h2><form id="pf" data-id="${esc(id || '')}">
       <label>Nombre completo<input id="p-name" required value="${esc(p.name)}" autocomplete="off"></label>
       <label>Área<input id="p-area" required list="areas" value="${esc(p.area)}" autocomplete="off"><small>Elegí una o escribí una nueva.</small></label><datalist id="areas">${opts(areas())}</datalist>
@@ -286,6 +286,57 @@ Entrada.lista.then(yo => {
       else out.push(ev ? [p.name, areaTxt(p), p.puesto, 'Evaluado', ev.nota, L.RES[L.result(ev.nota)].t, L.critFails(ev.items).length ? 'Sí' : 'No', ev.date, ev.tipo, ev.evaluador, ev.obs] : [p.name, areaTxt(p), p.puesto, 'Sin evaluar', '', '', '', '', '', '', '']);
     });
     try { Datos.descargar({ filename: `${detail ? 'respuestas' : 'notas'}-${name}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
+  }
+
+  // ---------- Grupos de enfoque ----------
+  let gx = null;
+  const gVis = () => (grupos || []).filter(g => L.inPeriod(g, f.period) && (!areaF() || g.area === areaF())).sort(L.byDate);
+  const gPuede = g => admin || Datos.esMia('grupos', g.id) && g.area === yo.area;
+  function vGrupos() {
+    main.innerHTML = `<section class="glass"><div class="bar"><label>Área<select id="f-area"></select></label><label>Período<select id="f-period"></select></label><div class="acts"><button class="go" data-a="gform">Registrar grupo</button><button data-a="gcsv">Descargar asistencia</button></div></div><div id="g-res"></div></section><section class="glass" id="g-lista"></section><section class="glass" id="g-gente"></section>`;
+    fillFilters(); pGrupos();
+  }
+  function pGrupos() {
+    if (!$('#g-res')) return;
+    const espera = !grupos || !ready.people, abiertos = [...document.querySelectorAll('#g-lista details[open]')].map(d => d.dataset.k);
+    $('#g-lista').hidden = $('#g-gente').hidden = espera;
+    if (espera) { $('#g-res').innerHTML = '<h2>Cargando los grupos</h2>'; return; }
+    const v = gVis(), n = {}; v.forEach(g => g.asistentes.forEach(a => { n[a] = (n[a] || 0) + 1; }));
+    const gente = L.roster(people, [], f.period).map(r => r.p).filter(p => !areaF() || L.areasOf(p).includes(areaF())).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    const van = gente.filter(p => n[p.id]).sort((a, b) => n[b.id] - n[a.id]), faltan = gente.filter(p => !n[p.id]);
+    const porArea = areaF() ? [] : [...new Set([...supers().map(p => p.cubre), ...v.map(g => g.area)])].sort((a, b) => a.localeCompare(b, 'es'));
+    $('#g-res').innerHTML = `<h2>${v.length ? plural(v.length, 'grupo de enfoque', 'grupos de enfoque') : 'Sin grupos de enfoque'}</h2><p>${ambito()}.${gente.length ? ` Han asistido ${van.length} de ${plural(gente.length, 'persona', 'personas')}.` : ''}</p>
+      ${porArea.map(a => `<div class="line"><span><b>${esc(a)}</b><br><small>${esc(supers().filter(p => p.cubre === a).map(p => p.name).join(' y '))}</small></span><b>${plural(v.filter(g => g.area === a).length, 'grupo', 'grupos')}</b></div>`).join('')}`;
+    $('#g-lista').innerHTML = `<h2>Reuniones</h2>${v.map(g => `<details data-k="${esc(g.id)}" ${abiertos.includes(g.id) ? 'open' : ''}><summary><div class="m"><b>${esc(g.tema)}</b><b>${plural(g.asistentes.length, 'asistente', 'asistentes')}</b><small>${esc([fecha(g.date), g.area, 'dirigió ' + g.dirige].join(', '))}.</small></div></summary>
+      <div class="names"><ul>${g.asistentes.map(a => person(a)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'es')).map(p => `<li><span>${esc(p.name)}<br><small>${esc([areaTxt(p), p.puesto].filter(Boolean).join(', '))}</small></span></li>`).join('')}${(k => k ? `<li>${plural(k, 'persona que ya no aparece', 'personas que ya no aparecen')} en esta lista.</li>` : '')(g.asistentes.filter(a => !person(a)).length)}</ul>
+      ${g.notas ? `<p><b>Notas:</b> ${esc(g.notas)}</p>` : ''}${gPuede(g) ? `<div class="acts"><button class="txt" data-a="gform" data-id="${esc(g.id)}">Corregir</button>${soloAdmin(`<button class="txt" data-a="delg" data-id="${esc(g.id)}">Borrar</button>`)}</div>` : ''}</div></details>`).join('') || '<p>Todavía no hay reuniones en este período.</p>'}`;
+    const fila = (p, t) => `<div class="line"><button class="who" data-a="hist" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc([areaTxt(p), p.puesto].filter(Boolean).join(', '))}</small></button>${t}</div>`;
+    $('#g-gente').hidden = !v.length || !gente.length;
+    $('#g-gente').innerHTML = `<h2>Asistencia por persona</h2><details data-k="van" open><summary><div class="m"><b>Han asistido</b><b>${van.length}</b></div></summary>${van.map(p => fila(p, `<b>${plural(n[p.id], 'vez', 'veces')}</b>`)).join('')}</details><details data-k="faltan"><summary><div class="m"><b>No han asistido</b><b>${faltan.length}</b></div></summary>${faltan.map(p => fila(p, '')).join('')}</details>`;
+  }
+  function gForm(id) {
+    const g = id && grupos.find(g => g.id === id); if (id && !g) return;
+    gx = g ? { ...g, sel: new Set(g.asistentes) } : { id: '', date: L.today(), tema: '', area: areaF() || '', dirige: yo.nombre, notas: '', sel: new Set() };
+    histOpen = null;
+    openDlg(`<h2>${g ? 'Corregir grupo de enfoque' : 'Registrar grupo de enfoque'}</h2><form id="gf">
+      <label>Fecha<input id="g-date" type="date" required max="${L.today()}" value="${esc(gx.date)}"></label>
+      <label>Tema<input id="g-tema" required maxlength="200" list="temas" value="${esc(gx.tema)}" placeholder="De qué hablaron" autocomplete="off"></label><datalist id="temas">${opts(temas())}</datalist>
+      ${admin ? `<label>Área<select id="g-area">${opts([['', 'Elegí un área'], ...new Set([...areas(), ...(gx.area ? [gx.area] : [])])], gx.area)}</select></label><label>Quién dirigió<input id="g-dirige" required value="${esc(gx.dirige)}" autocomplete="off"></label>` : ''}
+      <fieldset><legend>Quiénes asistieron</legend><div id="g-asis"></div></fieldset>
+      <label>Notas o acuerdos (opcional)<textarea id="g-notas" maxlength="4000">${esc(gx.notas)}</textarea></label>
+      <p class="err" id="g-err" role="alert" hidden></p><div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`);
+    gAsis();
+  }
+  function gAsis() {
+    const ps = people.filter(p => L.areasOf(p).includes(gx.area) && !p.baja || gx.sel.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'es')), on = ps.filter(p => gx.sel.has(p.id)).length;
+    $('#g-asis').innerHTML = ps.length ? `<label class="chk all"><input type="checkbox" id="g-all" ${on === ps.length ? 'checked' : ''}><span>Marcar a todos<small>${on} de ${ps.length}</small></span></label><ul class="borrar">${ps.map(p => `<li><label class="chk"><input type="checkbox" data-g="${esc(p.id)}" ${gx.sel.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}<small>${esc(p.puesto || areaTxt(p))}</small></span></label></li>`).join('')}</ul>` : `<p class="soft">${gx.area ? 'Esa área no tiene personal cargado.' : 'Elegí primero el área.'}</p>`;
+    $('#g-all') && ($('#g-all').indeterminate = on > 0 && on < ps.length);
+  }
+  function gCsv() {
+    const out = [['Fecha', 'Tema', 'Área', 'Dirigió', 'Asistente', 'Área del asistente', 'Puesto', 'Notas']];
+    gVis().forEach(g => g.asistentes.forEach(a => { const p = person(a); out.push([g.date, g.tema, g.area, g.dirige, p?.name || 'Persona que ya no aparece', p ? areaTxt(p) : '', p?.puesto || '', g.notas]); }));
+    if (out.length === 1) return toast('No hay reuniones en este período.');
+    try { Datos.descargar({ filename: `grupos-${f.period}.csv`, data: L.csv(out) }); } catch { toast('No se descargó el archivo.'); }
   }
 
   // ---------- Usuarios (solo administrador) ----------
@@ -348,22 +399,23 @@ Entrada.lista.then(yo => {
 
   // ---------- Preguntas ----------
   function vPreguntas() {
-    main.innerHTML = `<section class="glass"><div class="head"><div style="display:block"><h2>Banco de preguntas</h2><p class="soft" id="bcount"></p></div>${soloAdmin('<button class="go" data-a="qform">Agregar pregunta</button>')}</div>
-      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], mio()] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...areas(), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
+    main.innerHTML = `<section class="glass"><div class="head"><div style="display:block"><h2>Banco de preguntas</h2><p class="soft" id="bcount"></p></div><button class="go" data-a="qform">Agregar pregunta</button></div>
+      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], mio()] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...areas(), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas'], ['autor', 'Agregadas por supervisores']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
     bList();
   }
   function bList() {
     const all = bank().filter(x => !mio() || x.area === 'Todas' || L.areasOf(x).includes(mio())), q = norm(bf.q).trim(), pend = all.filter(x => x.pend).length;
     $('#bcount').textContent = ready.questions ? `${all.length} en total. ${pend ? `${pend} no salen en el sorteo hasta que completés su respuesta.` : ''}` : 'Cargando';
     $('#blist').innerHTML = all.filter(x => (!bf.area || L.areasOf(x).includes(bf.area)) && (!q || norm(x.q + ' ' + x.tema + ' ' + x.r).includes(q)) && (!bf.solo || (bf.solo === 'prac' ? x.comp === 'prac' : x[bf.solo])))
-      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${x.area === 'Todas' ? 'Todas las áreas' : esc(areaTxt(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f ? `<br><small>${esc(x.f)}</small>` : ''}</p>${soloAdmin(`<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>`)}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
+      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${x.area === 'Todas' ? 'Todas las áreas' : esc(areaTxt(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
   }
-  function qForm(id) {
-    const x = id ? bank().find(b => b.id === id) : { q: '', r: '', tema: '', area: 'Todas', comp: 'tec', f: '' };
-    openDlg(`<h2>${id ? 'Editar pregunta' : 'Agregar pregunta'}</h2><form id="qf" data-id="${esc(id || '')}">
+  // Con enEval, la pregunta nueva también entra en la evaluación que está abierta.
+  function qForm(id, enEval) {
+    const x = id ? bank().find(b => b.id === id) : { q: '', r: '', tema: '', area: admin ? 'Todas' : yo.area, comp: 'tec', f: '' };
+    openDlg(`<h2>${id ? 'Editar pregunta' : 'Agregar pregunta'}</h2>${enEval ? `<p class="soft">Queda en el banco y se suma a la evaluación de ${esc(draft.name)}.</p>` : ''}<form id="qf" data-id="${esc(id || '')}" data-ev="${enEval ? 1 : ''}">
       <label>Pregunta<textarea id="q-q" required>${esc(x.q)}</textarea></label><label>Respuesta esperada<textarea id="q-r" required>${esc(x.r)}</textarea></label>
       <label>Tema<input id="q-tema" required list="temas" value="${esc(x.tema)}" autocomplete="off"></label><datalist id="temas">${opts(temas())}</datalist>
-      <label>A quién se le pregunta<select id="q-area">${opts([['Todas', 'Todas las áreas'], ...areas(), ['Supervisores', 'Supervisores y jefatura']], x.area)}</select></label>
+      <label>A quién se le pregunta<select id="q-area">${opts(admin ? [['Todas', 'Todas las áreas'], ...areas(), ['Supervisores', 'Supervisores y jefatura']] : [yo.area], x.area)}</select></label>
       <label>Tipo<select id="q-comp">${opts([['tec', 'Conocimiento técnico'], ['eo', 'Excelencia Operativa'], ['prac', 'Observación práctica']], x.comp)}</select></label>
       <label>Fuente<input id="q-f" value="${esc(x.f)}" autocomplete="off"></label>
       <label class="chk"><input id="q-crit" type="checkbox" ${x.crit ? 'checked' : ''}>Es crítica (solo sí o no)</label>
@@ -381,7 +433,7 @@ Entrada.lista.then(yo => {
   dlg.addEventListener('close', () => document.body.append($('#toast')));
 
   // ---------- navegación ----------
-  const views = { personal: vPersonal, evaluar: vEvaluar, reportes: vReportes, preguntas: vPreguntas };
+  const views = { personal: vPersonal, grupos: vGrupos, evaluar: vEvaluar, reportes: vReportes, preguntas: vPreguntas };
   let view = '', vistaLista = false;
   const go = v => { if (location.hash !== '#' + v) location.hash = v; show(v); };
   function show(v) {
@@ -395,7 +447,7 @@ Entrada.lista.then(yo => {
   function refresh() {
     if (vista && ready.people && jefe() && !vistaLista) { vistaLista = true; return show(view); }
     vistaBar();
-    if (view === 'personal') { fillFilters(); pList(); } else if (view === 'reportes') { fillFilters(); rep(); } else if (view === 'preguntas') bList(); else if (step() === 1) pPick();
+    if (view === 'personal') { fillFilters(); pList(); } else if (view === 'grupos') { fillFilters(); pGrupos(); } else if (view === 'reportes') { fillFilters(); rep(); } else if (view === 'preguntas') bList(); else if (step() === 1) pPick();
     if (histOpen && dlg.open) hist(histOpen);
   }
 
@@ -407,6 +459,8 @@ Entrada.lista.then(yo => {
         <form id="cf"><label>Contraseña nueva<input id="c-1" type="password" minlength="10" required autocomplete="new-password"><small>Al menos 10 caracteres.</small></label><p class="err" id="c-err" hidden></p><div class="acts"><button class="go">Cambiar contraseña</button></div></form>
         <div class="acts">${soloAdmin('<button data-a="usuarios">Usuarios</button>')}<button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
     },
+    gform: d => { if (!grupos || !ready.people) return toast('Los grupos todavía están cargando.'); gForm(d.id); }, gcsv: gCsv, qnueva: () => qForm('', true),
+    delg(d) { const g = grupos.find(g => g.id === d.id); if (g) write(() => db.doc('grupos/' + g.id).delete(), 'Grupo borrado.', () => write(() => db.doc('grupos/' + g.id).set(without(g)), 'Grupo recuperado.')); },
     usuarios, uform: d => uForm(d.id),
     async delu(d) {
       const u = usus.find(u => u.id === d.id), b = $('#dlgBody [data-a=delu]');
@@ -440,7 +494,7 @@ Entrada.lista.then(yo => {
       draft.items[draft.cur] = toItem(pool[Math.floor(Math.random() * pool.length)]); saveDraft(); sPregunta();
     },
     delq() { const at = draft.cur, [x] = draft.items.splice(at, 1), cur = draft; goStep(draft.items.length ? 3 : 4); toast('Pregunta quitada.', () => { if (draft !== cur) return; draft.items.splice(at, 0, x); draft.cur = at; saveDraft(); if (view === 'evaluar') goStep(3); }); },
-    addq() { openDlg(`<h2>Agregar otra pregunta</h2><label>Buscar en el banco<input id="k-q" type="search" autocomplete="off"></label><div id="k-list"></div><div class="acts"><button data-a="close">Cerrar</button></div>`); pickList(); },
+    addq() { openDlg(`<h2>Agregar otra pregunta</h2><label>Buscar en el banco<input id="k-q" type="search" autocomplete="off"></label><div id="k-list"></div><div class="acts"><button data-a="qnueva">Escribir una nueva</button><button data-a="close">Cerrar</button></div>`); pickList(); },
     pick(d) { const q = bank().find(b => b.id === d.id); if (!q) return; draft.items.push(toItem(q)); draft.cur = draft.items.length - 1; dlg.close(); goStep(3); },
     discard() { const old = draft; draft = null; saveDraft(); go(old.edit ? 'personal' : 'evaluar'); if (!old.edit) toast('Evaluación descartada.', () => { draft = old; saveDraft(); go('evaluar'); }); },
     edit(d) {
@@ -465,6 +519,13 @@ Entrada.lista.then(yo => {
     }
   });
   document.addEventListener('change', e => {
+    if (e.target.id === 'g-area') { gx.area = e.target.value; gx.sel.clear(); return gAsis(); }
+    if (e.target.id === 'g-all' || e.target.dataset.g) {
+      const t = e.target, id = t.dataset.g, m = i => t.checked ? gx.sel.add(i) : gx.sel.delete(i), top = $('.borrar').scrollTop;
+      id ? m(id) : document.querySelectorAll('[data-g]').forEach(i => m(i.dataset.g));
+      gAsis(); $('.borrar').scrollTop = top;
+      return (id ? [...document.querySelectorAll('[data-g]')].find(i => i.dataset.g === id) : $('#g-all'))?.focus({ preventScroll: true });
+    }
     if (e.target.closest('#uf')) $('#uf-err').hidden = true;
     if (e.target.id === 'uf-rol') { $('#uf-larea').hidden = e.target.value === 'admin'; return; }
     const x = e.target, xk = { 'x-per': 'per', 'x-area': 'area', 'x-de': 'de', 'x-a': 'a' }[x.id];
@@ -477,7 +538,7 @@ Entrada.lista.then(yo => {
     }
     if (e.target.id === 'v-sel') { vista = e.target.value; store.set('evq-vista', vista || null); bf.area = ''; vistaLista = true; return show(view); }
     const k = { 'f-area': 'area', 'f-estado': 'estado', 'f-period': 'period' }[e.target.id], b = { 'b-area': 'area', 'b-solo': 'solo' }[e.target.id];
-    if (k) { f[k] = e.target.value; store.set('evq-filtros', { area: f.area }); view === 'reportes' ? rep() : pList(); } else if (b) { bf[b] = e.target.value; bList(); }
+    if (k) { f[k] = e.target.value; store.set('evq-filtros', { area: f.area }); view === 'reportes' ? rep() : view === 'grupos' ? pGrupos() : pList(); } else if (b) { bf[b] = e.target.value; bList(); }
   });
   document.addEventListener('submit', async e => {
     e.preventDefault(); const F = e.target, btn = F.querySelector('.go'), val = id => $(id).value.trim(); if (btn.disabled) return; btn.disabled = true;
@@ -485,6 +546,19 @@ Entrada.lista.then(yo => {
       if (F.id === 'cf') {
         try { await Datos.cambiarClave($('#c-1').value); dlg.close(); toast('Contraseña cambiada.'); }
         catch (x) { const er = $('#c-err'); er.textContent = x.code === 'same_password' ? 'Es la misma contraseña de antes.' : x.code === 'weak_password' ? 'Esa contraseña es muy débil.' : 'No se pudo cambiar. Intentá de nuevo.'; er.hidden = false; }
+      } else if (F.id === 'gf') {
+        const er = $('#g-err'), mal = t => { er.textContent = t; er.hidden = false; }, date = $('#g-date').value, tema = val('#g-tema').replace(/\s+/g, ' ');
+        er.hidden = true;
+        if (date > L.today()) return mal('La fecha no puede ser futura.');
+        if (!tema) return mal('Escribí el tema de la reunión.');
+        if (!gx.area) return mal('Elegí el área.');
+        if (!gx.sel.size) return mal('Marcá al menos a una persona que asistió.');
+        const doc = { date, tema, area: gx.area, dirige: admin ? val('#g-dirige') || yo.nombre : yo.nombre, notas: val('#g-notas'), asistentes: [...gx.sel], at: gx.at || Date.now() };
+        const gid = gx.id || (F.dataset.nuevo ||= db.collection('grupos').doc().id);
+        btn.textContent = 'Guardando…';
+        const bien = await write(() => put('grupos/' + gid, doc), gx.id ? 'Cambios guardados.' : 'Grupo registrado.');
+        btn.textContent = 'Guardar';
+        if (bien && F.isConnected) { if (f.period !== 'todo') f.period = date.slice(0, 7); dlg.close(); refresh(); }
       } else if (F.id === 'uf') {
         const id = F.dataset.id, rol = $('#uf-rol')?.value || 'admin', area = rol === 'supervisor' ? $('#uf-area').value : '', texto = btn.textContent;
         $('#uf-err').hidden = true;
@@ -529,7 +603,10 @@ Entrada.lista.then(yo => {
         if (old.area2 && old.area !== doc.area) doc.area2 = '';
         if (!doc.q || !doc.r || !doc.tema) return;
         const qid = id || (F.dataset.nuevo ||= db?.collection('questions').doc().id || '');
-        if (await write(() => put('questions/' + qid, doc), 'Pregunta guardada.')) dlg.close();
+        if (!await write(() => put('questions/' + qid, doc), 'Pregunta guardada.')) return;
+        if (!F.isConnected) return;
+        dlg.close();
+        if (F.dataset.ev && draft && view === 'evaluar' && !draft.items.some(i => i.id === qid)) { draft.items.push(toItem({ ...doc, id: qid })); draft.cur = draft.items.length - 1; goStep(3); toast('Pregunta guardada y agregada a esta evaluación.'); }
       }
     } finally { btn.disabled = false; }
   });
@@ -544,6 +621,8 @@ Entrada.lista.then(yo => {
     ready[name] = true; vivas.delete(name); if (!vivas.size) { clearTimeout(lento); status(''); }
     refresh();
   }, () => { clearTimeout(lento); status('No se pudieron abrir los datos guardados. Volvé a abrir la app.'); });
+  // Los grupos van aparte: si fallan, el resto de la app sigue funcionando.
+  db.collection('grupos').onSnapshot(s => { confirmar('grupos', s.docs); grupos = s.docs.map(d => ({ ...d.data(), id: d.id })); if (view === 'grupos') { fillFilters(); pGrupos(); } if (histOpen && dlg.open) hist(histOpen); }, () => { if (view === 'grupos' && $('#g-res')) $('#g-res').innerHTML = '<h2>No se pudieron abrir los grupos</h2><p>Revisá tu internet y volvé a abrir la app.</p>'; });
   sub('people', v => people = v); sub('evals', v => evals = v);
   sub('questions', v => over = v.sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999) || a.id.localeCompare(b.id)));
 });

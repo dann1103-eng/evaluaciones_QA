@@ -6,8 +6,8 @@ Es un sitio estático (GitHub Pages) que guarda sus datos en Supabase. Cada pers
 
 | Rol | Qué puede hacer |
 |---|---|
-| Administrador | Todo: usuarios, personal, preguntas, evaluaciones y reportes de todas las áreas |
-| Supervisor | Evaluar a las personas de su área, corregir sus propias evaluaciones y ver los reportes de su área |
+| Administrador | Todo: usuarios, personal, preguntas, evaluaciones, grupos de enfoque y reportes de todas las áreas |
+| Supervisor | Evaluar a las personas de su área, corregir sus propias evaluaciones, agregar preguntas para su área, registrar sus grupos de enfoque y ver los reportes de su área |
 
 Los permisos los aplica la base de datos (políticas RLS en `supabase/1_esquema.sql`), no la pantalla.
 
