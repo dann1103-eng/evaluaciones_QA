@@ -29,7 +29,7 @@ const Logic = (() => {
   // Divisiones por área. Las de cada persona salen de su puesto, salvo que se le elijan otras.
   const DIVS = {
     Limpieza: [['banos', 'Baños', /\bbanos?\b|sanitario/], ['foodcourt', 'Foodcourt', /food ?court|comidas/], ['pasillos', 'Pasillos', /pasillo|\bzona\b/], ['verticales', 'Verticales (gradas y ascensores)', /vertical|gradas|ascensor|elevador/]],
-    Mantenimiento: [['ac', 'Técnicos de A/C', /\ba\/?c\b|\baires?\b/], ['jardineria', 'Jardinería', /jardin/], ['electricistas', 'Electricistas', /electric/], ['fontaneros', 'Fontaneros', /fontaner|plomer/], ['tecnicos', 'Técnicos de mantenimiento', /tecnic|mantenimiento|mmto/]],
+    Mantenimiento: [['ac', 'Técnicos de A/C', /\ba\/?c\b|\baires?\b/], ['jardineria', 'Jardinería', /jardin/], ['electricistas', 'Electricistas', /electric/], ['fontaneros', 'Fontaneros', /fontaner|plomer/], ['tecnicos', 'Técnicos de mantenimiento', /tecnic|mantenimiento|mmto/], ['alturas', 'Trabajo en alturas (certificados)', /altura/]],
   };
   const divsDe = area => DIVS[area] || [];
   const divPuesto = (p, area) => {
@@ -67,19 +67,24 @@ const Logic = (() => {
       take(2, q => prac(q) && q.crit);
       take(5 - out.length, prac);
     }
+    // A los certificados en alturas siempre se les pregunta de eso.
+    const alt = areasOf(person).some(a => divsOf(person, a).includes('alturas')) ? (full ? 1 : 2) : 0;
+    const altura = q => q.comp === 'tec' && q.divs?.includes('alturas');
     const base = out.length, nTec = full ? 3 : 6, nEo = full ? 2 : 4;
     // La primera evaluación lleva todas las marcadas como fijas, para comparar a todos con el mismo punto de partida.
     const ini = tipo === 'Inicial' ? fijas(bank, person) : [];
     if (ini.length) {
-      const total = base + Math.max(10 - base, ini.length), falta = () => total - out.length;
+      const total = base + Math.max(10 - base, ini.length + alt), falta = () => total - out.length;
       ini.forEach(q => out.push(q));
       if (person.sup) take(Math.min(1, falta()), q => q.area === 'Supervisores');
+      take(Math.min(alt, falta()), altura);
       take(Math.min(1, falta()), q => q.comp === 'tec' && q.crit && own(q, person));
       take(falta(), q => q.comp === 'tec' && own(q, person));
       take(falta(), q => q.comp !== 'prac');
       return out;
     }
     if (person.sup) take(full ? 1 : 2, q => q.area === 'Supervisores');
+    take(alt, altura);
     take(1, q => q.comp === 'tec' && q.crit);
     const left = () => Math.max(0, base + nTec - out.length);
     // Al menos la mitad de lo técnico es propio del área, si hay.
