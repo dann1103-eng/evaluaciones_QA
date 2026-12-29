@@ -8,7 +8,7 @@ const Entrada = (() => {
     tarjeta(`<h1>Evaluaciones de calidad</h1><p class="soft">Entrá con el usuario que te dio el encargado de calidad.</p>
       <form id="entrar"><label>Usuario<input id="u-usuario" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label>Contraseña<input id="u-clave" type="password" required autocomplete="current-password"></label>
-      <p class="err" id="u-err" role="alert" hidden></p><button class="go big">Entrar</button></form>`);
+      <p class="err" id="u-err" role="alert" hidden></p><button class="go big">Entrar</button></form>${Instalar.boton('txt')}`);
     document.querySelector('#entrar').addEventListener('submit', async e => {
       e.preventDefault(); e.stopPropagation();
       const b = e.target.querySelector('button'), er = document.querySelector('#u-err'); if (b.disabled) return;

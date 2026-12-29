@@ -125,3 +125,4 @@ label.chk.all{font-weight:600}
 button.mal,button.go.mal{background:var(--bad);border-color:var(--bad);color:#fff;box-shadow:none}button.mal:disabled{opacity:.5}
 .chk.all small{display:block}#g-lista .m>b:last-of-type{font-size:16px}#g-gente details[open]{padding-bottom:8px}
 @media(max-width:480px){nav{gap:0}nav a{flex:none;padding:10px clamp(3px,3vw - 6px,7px);font-size:14px;letter-spacing:-.01em}}
+.caja{padding:28px;display:grid;gap:16px}.pasos{list-style:decimal;padding-left:26px;display:grid;gap:10px}

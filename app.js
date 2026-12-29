@@ -501,7 +501,7 @@ Entrada.lista.then(yo => {
     cuenta() {
       openDlg(`<div><h2>${esc(yo.nombre)}</h2><p class="soft">Usuario: ${esc(yo.usuario)}. ${admin ? 'Administrador' : 'Supervisor de ' + esc(yo.area)}</p></div>
         <form id="cf"><label>Contraseña nueva<input id="c-1" type="password" minlength="10" required autocomplete="new-password"><small>Al menos 10 caracteres.</small></label><p class="err" id="c-err" hidden></p><div class="acts"><button class="go">Cambiar contraseña</button></div></form>
-        <div class="acts">${soloAdmin('<button data-a="usuarios">Usuarios</button>')}<button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
+        <div class="acts">${soloAdmin('<button data-a="usuarios">Usuarios</button>')}${Instalar.boton('')}<button data-a="salir">Cerrar sesión</button><button data-a="close">Volver</button></div>`);
     },
     gform: d => { if (!grupos || !ready.people) return toast('Los grupos todavía están cargando.'); gForm(d.id); }, gcsv: () => gExcel(), qnueva: () => qForm('', true),
     delg(d) { const g = grupos.find(g => g.id === d.id); if (g) write(() => db.doc('grupos/' + g.id).delete(), 'Grupo borrado.', () => write(() => db.doc('grupos/' + g.id).set(without(g)), 'Grupo recuperado.')); },

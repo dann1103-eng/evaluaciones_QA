@@ -91,6 +91,11 @@ const Datos = (() => {
   };
 
   function descargar(nombre, archivo) {
+    // Instalada en iPad o iPhone, la descarga normal no deja guardar el archivo: se usa el menú de compartir.
+    if (Instalar.instalada && Instalar.apple) {
+      const f = new File([archivo], nombre, { type: archivo.type });
+      if (navigator.canShare?.({ files: [f] })) { navigator.share({ files: [f] }).catch(() => {}); return; }
+    }
     const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = nombre; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }

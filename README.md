@@ -39,8 +39,13 @@ where email = 'usuario@evaluaciones.local';
 
 Solo el administrador, en **Reportes, Borrar evaluaciones** y en **Grupos, Borrar grupos**. Se filtra por mes, fechas, área o nombre, se marcan y se confirma. No se pueden recuperar.
 
+## Instalar en tablets
+
+No pasa por ninguna tienda: se instala desde la página, con **Instalar en este dispositivo** (en la pantalla de entrada o tocando tu nombre). En Android sale el botón de instalar; en iPad se agrega desde Safari, con Compartir y **Agregar a Inicio**.
+
 ## Archivos
 
+- `manifest.webmanifest`, `iconos/` e `instalar.js`: nombre, ícono e instalación en tablets.
 - `logic.js`: nota, sorteo de preguntas y reportes. Sin pantalla ni red.
 - `excel.js`: arma los archivos de Excel que se descargan, sin librerías.
 - `app.js`: pantallas.
