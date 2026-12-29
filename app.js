@@ -160,12 +160,13 @@ Entrada.lista.then(yo => {
       : rows.map(r => `<li><button data-a="start" data-id="${esc(r.p.id)}"><i class="ini" aria-hidden="true">${esc(r.p.name.split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase())}</i><span><b>${esc(r.p.name)}</b><small>${esc([areaTxt(r.p), r.p.puesto].filter(Boolean).join(', '))}</small></span>${r.ev ? tag(r.ev.nota) : '<span class="tag none">Sin evaluar</span>'}</button></li>`).join('') || '<li>Nadie coincide con esa búsqueda.</li>';
   }
   function sPreparar() {
+    const p = person(draft.person), n = p && draft.tipo === 'Inicial' ? L.fijas(bank(), p).length : 0;
     const o = (v, t, d) => `<button class="opt" data-a="mode" data-v="${v}" aria-pressed="${draft.mode === v}"><b>${t}</b><small>${d}</small></button>`;
     paso(`<section class="glass narrow"><h2>Evaluación de ${esc(draft.name)}</h2>${quien()}
-      ${draft.edit || L.answered(draft.items).length ? '' : `<fieldset><legend>¿Cómo la vas a evaluar?</legend><div class="opts">${o('preguntas', '10 preguntas', 'Conversás con la persona y calificás lo que responde.')}${o('completa', '5 de práctica y 5 preguntas', 'También la observás haciendo su trabajo.')}</div></fieldset>`}
+      ${draft.edit || L.answered(draft.items).length ? '' : `<fieldset><legend>¿Cómo la vas a evaluar?</legend><div class="opts">${o('preguntas', `${Math.max(10, n)} preguntas`, 'Conversás con la persona y calificás lo que responde.')}${o('completa', `5 de práctica y ${Math.max(5, n)} preguntas`, 'También la observás haciendo su trabajo.')}</div></fieldset>`}
       <label>¿Quién evalúa?<input id="e-eval" value="${esc(draft.evaluador)}" placeholder="Tu nombre" autocomplete="off" ${admin ? '' : 'readonly'}></label>
       <div class="bar"><label>Tipo<select id="e-tipo">${opts(TIPOS, draft.tipo)}</select></label><label>Fecha<input id="e-date" type="date" max="${L.today()}" value="${esc(draft.date || L.today())}"></label></div>
-      ${draft.edit || L.answered(draft.items).length ? '' : '<p class="soft">En la inicial siempre salen las preguntas de la política, la misión y visión, y la promesa. En las demás salen al azar.</p>'}
+      ${draft.edit || L.answered(draft.items).length || !n ? '' : `<p class="soft">Es su evaluación inicial: ${n === 1 ? 'una pregunta sale' : n + ' preguntas salen'} siempre, para medir el punto de partida. Las demás salen al azar.</p>`}
       <div class="foot"><button data-a="back1">Elegir a otra persona</button><button class="go big" data-a="begin">${draft.edit || L.answered(draft.items).length ? 'Continuar' : 'Empezar'}</button></div></section>`);
   }
   function sPregunta() {
@@ -448,14 +449,14 @@ Entrada.lista.then(yo => {
   const qArea = x => x.area === 'Todas' ? 'Todas las áreas' : areaTxt(x) + (x.divs?.length ? ': ' + x.divs.map(L.divTxt).join(', ') : '');
   function vPreguntas() {
     main.innerHTML = `<section class="glass"><div class="head"><div style="display:block"><h2>Banco de preguntas</h2><p class="soft" id="bcount"></p></div><button class="go" data-a="qform">Agregar pregunta</button></div>
-      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], ...conDivs([mio()])] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...conDivs(areas()), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas'], ['autor', 'Agregadas por supervisores']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
+      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], ...conDivs([mio()])] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...conDivs(areas()), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas'], ['ini', 'Siempre en la inicial'], ['autor', 'Agregadas por supervisores']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
     bList();
   }
   function bList() {
     const [ba, bd] = bf.area.split('/'), all = bank().filter(x => !mio() || x.area === 'Todas' || L.areasOf(x).includes(mio())), q = norm(bf.q).trim(), pend = all.filter(x => x.pend).length;
     $('#bcount').textContent = ready.questions ? `${all.length} en total. ${pend ? `${pend} no salen en el sorteo hasta que completés su respuesta.` : ''}` : 'Cargando';
     $('#blist').innerHTML = all.filter(x => (!ba || L.areasOf(x).includes(ba) && L.paraDiv(x, bd)) && (!q || norm(x.q + ' ' + x.tema + ' ' + x.r).includes(q)) && (!bf.solo || (bf.solo === 'prac' ? x.comp === 'prac' : x[bf.solo])))
-      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${esc(qArea(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
+      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${esc(qArea(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.ini ? '<span class="tag">Siempre en la inicial</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
   }
   // Con enEval, la pregunta nueva también entra en la evaluación que está abierta.
   function qForm(id, enEval) {
@@ -468,6 +469,7 @@ Entrada.lista.then(yo => {
       <label>Tipo<select id="q-comp">${opts([['tec', 'Conocimiento técnico'], ['eo', 'Excelencia Operativa'], ['prac', 'Observación práctica']], x.comp)}</select></label>
       <label>Fuente<input id="q-f" value="${esc(x.f)}" autocomplete="off"></label>
       <label class="chk"><input id="q-crit" type="checkbox" ${x.crit ? 'checked' : ''}>Es crítica (solo sí o no)</label>
+      ${soloAdmin(`<label class="chk"><input id="q-ini" type="checkbox" ${x.ini ? 'checked' : ''}>Sale siempre en la evaluación inicial</label>`)}
       <label class="chk"><input id="q-pend" type="checkbox" ${x.pend ? 'checked' : ''}>Falta completar la respuesta (no sale en el sorteo)</label>
       <label class="chk"><input id="q-off" type="checkbox" ${x.off ? 'checked' : ''}>Desactivada</label>
       <div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`);
@@ -569,7 +571,7 @@ Entrada.lista.then(yo => {
     else if (t.id === 'i-text') { const r = L.parsePeople(v, areas(), people); $('#i-prev').textContent = v.trim() ? `${plural(r.out.length, 'persona nueva', 'personas nuevas')}.${r.dup.length ? ` ${plural(r.dup.length, 'repetida, no se agrega', 'repetidas, no se agregan')}.` : ''}${r.bad.length ? ` ${plural(r.bad.length, 'fila', 'filas')} sin nombre o sin área.` : ''}` : ''; }
     else if (['p-area', 'p-area2', 'p-puesto'].includes(t.id)) pDiv($('#p-div').value);
     else if (draft && view === 'evaluar') {
-      if (t.dataset.note) draft.items[t.dataset.note].nota = v; else if (t.id === 'e-eval') draft.evaluador = v; else if (t.id === 'e-obs') draft.obs = v; else if (t.id === 'e-date') draft.date = v; else if (t.id === 'e-tipo') { draft.tipo = v; const p = person(draft.person); if (p && !draft.edit && !L.answered(draft.items).length) { draft.items = L.draw(bank(), p, draft.mode, evals.filter(e => e.person === p.id), v).map(toItem); draft.cur = 0; } } else return;
+      if (t.dataset.note) draft.items[t.dataset.note].nota = v; else if (t.id === 'e-eval') draft.evaluador = v; else if (t.id === 'e-obs') draft.obs = v; else if (t.id === 'e-date') draft.date = v; else if (t.id === 'e-tipo') { draft.tipo = v; const p = person(draft.person); if (p && !draft.edit && !L.answered(draft.items).length) { draft.items = L.draw(bank(), p, draft.mode, evals.filter(e => e.person === p.id), v).map(toItem); draft.cur = 0; saveDraft(); vEvaluar(); $('#e-tipo').focus(); } } else return;
       saveDraft();
     }
   });
@@ -658,6 +660,7 @@ Entrada.lista.then(yo => {
         const id = F.dataset.id, old = id ? bank().find(b => b.id === id) : { n: null };
         const doc = { ...without(old), q: val('#q-q'), r: val('#q-r'), tema: temas().find(t => norm(t) === norm(val('#q-tema'))) || val('#q-tema'), area: $('#q-area').value, comp: $('#q-comp').value, f: val('#q-f'), crit: $('#q-crit').checked, pend: $('#q-pend').checked, off: $('#q-off').checked };
         doc.divs = L.divsDe(doc.area).length ? [...document.querySelectorAll('#q-divs :checked')].map(i => i.value) : []; if (!doc.divs.length) delete doc.divs;
+        if ($('#q-ini')) { if ($('#q-ini').checked) doc.ini = true; else delete doc.ini; }
         if (old.area2 && old.area !== doc.area) doc.area2 = '';
         if (!doc.q || !doc.r || !doc.tema) return;
         const qid = id || (F.dataset.nuevo ||= db?.collection('questions').doc().id || '');

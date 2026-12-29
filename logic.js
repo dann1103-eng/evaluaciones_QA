@@ -45,6 +45,9 @@ const Logic = (() => {
   const eligible = (bank, person) => bank.filter(q => !q.off && !q.pend &&
     (q.area === 'Todas' || own(q, person) || (q.area === 'Supervisores' && person.sup)));
 
+  // Las que salen siempre en la evaluación inicial.
+  const fijas = (bank, person) => eligible(bank, person).filter(q => q.ini && q.comp !== 'prac').sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999));
+
   // Sortea primero lo que menos veces se le ha preguntado.
   function draw(bank, person, mode, history, tipo = '', rnd = Math.random) {
     const times = {};
@@ -59,9 +62,18 @@ const Logic = (() => {
       take(2, q => prac(q) && q.crit);
       take(5 - out.length, prac);
     }
-    // La evaluación inicial lleva siempre todas las de política, misión, visión y promesa. En las demás salen al azar.
-    const fijas = tipo === 'Inicial' ? pool.filter(q => q.clave === 'politica').length : 0;
-    const base = out.length, nEo = Math.max(full ? 2 : 4, fijas), nTec = 10 - base - nEo;
+    const base = out.length, nTec = full ? 3 : 6, nEo = full ? 2 : 4;
+    // La primera evaluación lleva todas las marcadas como fijas, para comparar a todos con el mismo punto de partida.
+    const ini = tipo === 'Inicial' ? fijas(bank, person) : [];
+    if (ini.length) {
+      const total = base + Math.max(10 - base, ini.length), falta = () => total - out.length;
+      ini.forEach(q => out.push(q));
+      if (person.sup) take(Math.min(1, falta()), q => q.area === 'Supervisores');
+      take(Math.min(1, falta()), q => q.comp === 'tec' && q.crit && own(q, person));
+      take(falta(), q => q.comp === 'tec' && own(q, person));
+      take(falta(), q => q.comp !== 'prac');
+      return out;
+    }
     if (person.sup) take(full ? 1 : 2, q => q.area === 'Supervisores');
     take(1, q => q.comp === 'tec' && q.crit);
     const left = () => Math.max(0, base + nTec - out.length);
@@ -69,9 +81,8 @@ const Logic = (() => {
     take(Math.ceil(left() / 2), q => q.comp === 'tec' && own(q, person));
     take(left(), q => q.comp === 'tec');
     const eo0 = out.length;
-    take(fijas, q => q.clave === 'politica');
     // La auditoría siempre pregunta cómo se aplican los pilares.
-    if (nEo > fijas) take(1, q => q.clave === 'pilar');
+    take(1, q => q.clave === 'pilar');
     take(nEo - (out.length - eo0), q => q.comp === 'eo');
     take(Math.max(0, 10 - out.length), q => q.comp !== 'prac');
     return out;
@@ -152,6 +163,6 @@ const Logic = (() => {
     return { out, dup, bad };
   }
 
-  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divOf, divTxt, paraDiv, eligible, draw, byDate, inPeriod, roster, report, parsePeople };
+  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divOf, divTxt, paraDiv, eligible, fijas, draw, byDate, inPeriod, roster, report, parsePeople };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
