@@ -123,8 +123,8 @@ Entrada.lista.then(yo => {
     }
     listo = null;
     const mode = store.get('evq-modo') === 'completa' ? 'completa' : 'preguntas';
-    const prev = evals.filter(e => e.person === id);
-    draft = { person: id, name: p.name, mode, tipo: prev.length ? 'Mensual' : 'Inicial', evaluador: admin ? jefe()?.name || store.get('evq-quien') || yo.nombre : yo.nombre, date: '', obs: '', step: 2, cur: 0, items: L.draw(bank(), p, mode, prev).map(toItem) };
+    const prev = evals.filter(e => e.person === id), tipo = prev.length ? 'Mensual' : 'Inicial';
+    draft = { person: id, name: p.name, mode, tipo, evaluador: admin ? jefe()?.name || store.get('evq-quien') || yo.nombre : yo.nombre, date: '', obs: '', step: 2, cur: 0, items: L.draw(bank(), p, mode, prev, tipo).map(toItem) };
     saveDraft(); dlg.close(); go('evaluar');
   }
   const PASOS = ['Persona', 'Preparar', 'Preguntas', 'Resultado'];
@@ -163,6 +163,7 @@ Entrada.lista.then(yo => {
       ${draft.edit || L.answered(draft.items).length ? '' : `<fieldset><legend>¿Cómo la vas a evaluar?</legend><div class="opts">${o('preguntas', '10 preguntas', 'Conversás con la persona y calificás lo que responde.')}${o('completa', '5 de práctica y 5 preguntas', 'También la observás haciendo su trabajo.')}</div></fieldset>`}
       <label>¿Quién evalúa?<input id="e-eval" value="${esc(draft.evaluador)}" placeholder="Tu nombre" autocomplete="off" ${admin ? '' : 'readonly'}></label>
       <div class="bar"><label>Tipo<select id="e-tipo">${opts(TIPOS, draft.tipo)}</select></label><label>Fecha<input id="e-date" type="date" max="${L.today()}" value="${esc(draft.date || L.today())}"></label></div>
+      ${draft.edit || L.answered(draft.items).length ? '' : '<p class="soft">En la inicial siempre salen las preguntas de la política, la misión y visión, y la promesa. En las demás salen al azar.</p>'}
       <div class="foot"><button data-a="back1">Elegir a otra persona</button><button class="go big" data-a="begin">${draft.edit || L.answered(draft.items).length ? 'Continuar' : 'Empezar'}</button></div></section>`);
   }
   function sPregunta() {
@@ -241,10 +242,17 @@ Entrada.lista.then(yo => {
       <label>Área<input id="p-area" required list="areas" value="${esc(p.area)}" autocomplete="off"><small>Elegí una o escribí una nueva.</small></label><datalist id="areas">${opts(areas())}</datalist>
       <label>Segunda área (opcional)<select id="p-area2">${opts([['', 'Ninguna'], ...areas()], p.area2 || '')}</select></label>
       <label>Puesto<input id="p-puesto" value="${esc(p.puesto)}" autocomplete="off"></label>
+      <label id="p-ldiv">División de Mantenimiento<select id="p-div"></select><small>Define qué preguntas de Mantenimiento le tocan.</small></label>
       <label class="chk"><input id="p-sup" type="checkbox" ${p.sup ? 'checked' : ''}>Es supervisor o jefatura (suma preguntas de indicadores)</label>
       <label>Área que supervisa (opcional)<select id="p-cubre">${opts([['', 'Ninguna'], ...areas()], p.cubre || '')}</select><small>Le da su propia vista y le suma preguntas de esa área.</small></label>
       <p class="err" id="p-err" hidden></p>
       <div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button>${id ? `<button type="button" class="txt" data-a="baja" data-id="${esc(id)}">${p.baja ? 'Reactivar' : 'Dar de baja'}</button>${has ? '' : `<button type="button" class="txt" data-a="delp" data-id="${esc(id)}">Borrar</button>`}` : ''}</div></form>`);
+    pDiv(p.div || '');
+  }
+  function pDiv(sel) {
+    const d = L.divPuesto({ puesto: $('#p-puesto').value });
+    $('#p-ldiv').hidden = ![$('#p-area').value, $('#p-area2').value].some(a => norm(a).trim() === norm(L.CON_DIV));
+    $('#p-div').innerHTML = opts([['', d ? `Según su puesto: ${L.divTxt(d)}` : 'Sin división, le tocan todas'], ...L.DIVS], sel);
   }
   function importForm() {
     openDlg(`<h2>Pegar lista de Excel</h2><p>Tres columnas en este orden: nombre, área y puesto. Una persona por fila.</p><form id="if">
@@ -431,16 +439,19 @@ Entrada.lista.then(yo => {
   }
 
   // ---------- Preguntas ----------
+  // En los filtros, cada división va debajo de su área.
+  const conDivs = l => l.flatMap(a => a === L.CON_DIV ? [a, ...L.DIVS.map(([k, t]) => [`${a}/${k}`, `${a}: ${t}`])] : [a]);
+  const qArea = x => x.area === 'Todas' ? 'Todas las áreas' : areaTxt(x) + (x.divs?.length ? ': ' + x.divs.map(L.divTxt).join(', ') : '');
   function vPreguntas() {
     main.innerHTML = `<section class="glass"><div class="head"><div style="display:block"><h2>Banco de preguntas</h2><p class="soft" id="bcount"></p></div><button class="go" data-a="qform">Agregar pregunta</button></div>
-      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], mio()] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...areas(), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas'], ['autor', 'Agregadas por supervisores']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
+      <div class="bar"><label class="wide">Buscar<input id="b-q" type="search" value="${esc(bf.q)}" placeholder="Palabra o tema" autocomplete="off"></label><label>Área<select id="b-area">${opts(mio() ? [['', `${mio()} y comunes`], ['Todas', 'Comunes a todas'], ...conDivs([mio()])] : [['', 'Todas las áreas'], ['Todas', 'Comunes a todas'], ...conDivs(areas()), 'Supervisores'], bf.area)}</select></label><label>Mostrar<select id="b-solo">${opts([['', 'Todo'], ['pend', 'Falta la respuesta'], ['crit', 'Críticas'], ['prac', 'Observación práctica'], ['off', 'Desactivadas'], ['autor', 'Agregadas por supervisores']], bf.solo)}</select></label></div><ul id="blist"></ul></section>`;
     bList();
   }
   function bList() {
-    const all = bank().filter(x => !mio() || x.area === 'Todas' || L.areasOf(x).includes(mio())), q = norm(bf.q).trim(), pend = all.filter(x => x.pend).length;
+    const [ba, bd] = bf.area.split('/'), all = bank().filter(x => !mio() || x.area === 'Todas' || L.areasOf(x).includes(mio())), q = norm(bf.q).trim(), pend = all.filter(x => x.pend).length;
     $('#bcount').textContent = ready.questions ? `${all.length} en total. ${pend ? `${pend} no salen en el sorteo hasta que completés su respuesta.` : ''}` : 'Cargando';
-    $('#blist').innerHTML = all.filter(x => (!bf.area || L.areasOf(x).includes(bf.area)) && (!q || norm(x.q + ' ' + x.tema + ' ' + x.r).includes(q)) && (!bf.solo || (bf.solo === 'prac' ? x.comp === 'prac' : x[bf.solo])))
-      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${x.area === 'Todas' ? 'Todas las áreas' : esc(areaTxt(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
+    $('#blist').innerHTML = all.filter(x => (!ba || L.areasOf(x).includes(ba) && L.paraDiv(x, bd)) && (!q || norm(x.q + ' ' + x.tema + ' ' + x.r).includes(q)) && (!bf.solo || (bf.solo === 'prac' ? x.comp === 'prac' : x[bf.solo])))
+      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${esc(qArea(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
   }
   // Con enEval, la pregunta nueva también entra en la evaluación que está abierta.
   function qForm(id, enEval) {
@@ -449,6 +460,7 @@ Entrada.lista.then(yo => {
       <label>Pregunta<textarea id="q-q" required>${esc(x.q)}</textarea></label><label>Respuesta esperada<textarea id="q-r" required>${esc(x.r)}</textarea></label>
       <label>Tema<input id="q-tema" required list="temas" value="${esc(x.tema)}" autocomplete="off"></label><datalist id="temas">${opts(temas())}</datalist>
       <label>A quién se le pregunta<select id="q-area">${opts(admin ? [['Todas', 'Todas las áreas'], ...areas(), ['Supervisores', 'Supervisores y jefatura']] : [yo.area], x.area)}</select></label>
+      <fieldset id="q-divs" ${x.area === L.CON_DIV ? '' : 'hidden'}><legend>¿A qué división de Mantenimiento?</legend><p class="soft">Podés marcar varias. Si no marcás ninguna, es para toda el área.</p>${L.DIVS.map(([k, t]) => `<label class="chk"><input type="checkbox" value="${k}" ${x.divs?.includes(k) ? 'checked' : ''}>${t}</label>`).join('')}</fieldset>
       <label>Tipo<select id="q-comp">${opts([['tec', 'Conocimiento técnico'], ['eo', 'Excelencia Operativa'], ['prac', 'Observación práctica']], x.comp)}</select></label>
       <label>Fuente<input id="q-f" value="${esc(x.f)}" autocomplete="off"></label>
       <label class="chk"><input id="q-crit" type="checkbox" ${x.crit ? 'checked' : ''}>Es crítica (solo sí o no)</label>
@@ -503,7 +515,7 @@ Entrada.lista.then(yo => {
     salir() { if (draft && L.answered(draft.items).length && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay una evaluación sin guardar, la de ${esc(draft.name)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } Datos.salir(); },
     resume() { listo = null; dlg.close(); go('evaluar'); }, start: d => start(d.id), force: d => start(d.id, true), hist: d => hist(d.id), close: () => dlg.close(),
     person: d => personForm(d.id), import: importForm, qform: d => qForm(d.id), save, csv: () => download(false), csv2: () => download(true),
-    mode(d) { const p = person(draft.person); if (!p || draft.edit || L.answered(draft.items).length) return; draft.mode = d.v; store.set('evq-modo', d.v); draft.items = L.draw(bank(), p, d.v, evals.filter(e => e.person === p.id)).map(toItem); saveDraft(); vEvaluar(); },
+    mode(d) { const p = person(draft.person); if (!p || draft.edit || L.answered(draft.items).length) return; draft.mode = d.v; store.set('evq-modo', d.v); draft.items = L.draw(bank(), p, d.v, evals.filter(e => e.person === p.id), draft.tipo).map(toItem); saveDraft(); vEvaluar(); },
     chip(d) { f.area = d.v; store.set('evq-filtros', { area: f.area }); pPick(); },
     rsec(d) { rsec = d.v; rep(); if (dlg.open) return; $(`#rtabs [data-v="${d.v}"]`)?.focus({ preventScroll: true }); },
     otra() { listo = null; vEvaluar(); scrollTo(0, 0); },
@@ -545,8 +557,9 @@ Entrada.lista.then(yo => {
     const t = e.target, v = t.value;
     if (t.id === 'x-q') { bx.q = v; bxList(); } else if (t.id === 's-q') { pick.q = v; pPick(); } else if (t.id === 'f-q') { f.q = v; pList(); } else if (t.id === 'b-q') { bf.q = v; bList(); } else if (t.id === 'k-q') pickList();
     else if (t.id === 'i-text') { const r = L.parsePeople(v, areas(), people); $('#i-prev').textContent = v.trim() ? `${plural(r.out.length, 'persona nueva', 'personas nuevas')}.${r.dup.length ? ` ${plural(r.dup.length, 'repetida, no se agrega', 'repetidas, no se agregan')}.` : ''}${r.bad.length ? ` ${plural(r.bad.length, 'fila', 'filas')} sin nombre o sin área.` : ''}` : ''; }
+    else if (['p-area', 'p-area2', 'p-puesto'].includes(t.id)) pDiv($('#p-div').value);
     else if (draft && view === 'evaluar') {
-      if (t.dataset.note) draft.items[t.dataset.note].nota = v; else if (t.id === 'e-eval') draft.evaluador = v; else if (t.id === 'e-obs') draft.obs = v; else if (t.id === 'e-date') draft.date = v; else if (t.id === 'e-tipo') draft.tipo = v; else return;
+      if (t.dataset.note) draft.items[t.dataset.note].nota = v; else if (t.id === 'e-eval') draft.evaluador = v; else if (t.id === 'e-obs') draft.obs = v; else if (t.id === 'e-date') draft.date = v; else if (t.id === 'e-tipo') { draft.tipo = v; const p = person(draft.person); if (p && !draft.edit && !L.answered(draft.items).length) { draft.items = L.draw(bank(), p, draft.mode, evals.filter(e => e.person === p.id), v).map(toItem); draft.cur = 0; } } else return;
       saveDraft();
     }
   });
@@ -559,6 +572,7 @@ Entrada.lista.then(yo => {
       return (id ? [...document.querySelectorAll('[data-g]')].find(i => i.dataset.g === id) : $('#g-all'))?.focus({ preventScroll: true });
     }
     if (e.target.closest('#uf')) $('#uf-err').hidden = true;
+    if (e.target.id === 'q-area') { $('#q-divs').hidden = e.target.value !== L.CON_DIV; return; }
     if (e.target.id === 'uf-rol') { $('#uf-larea').hidden = e.target.value === 'admin'; return; }
     const x = e.target, xk = { 'x-per': 'per', 'x-area': 'area', 'x-de': 'de', 'x-a': 'a' }[x.id];
     if (xk) { bx[xk] = x.value; $('#x-rango').hidden = bx.per !== 'rango'; return bxList(); }
@@ -614,7 +628,7 @@ Entrada.lista.then(yo => {
         const id = F.dataset.id, name = val('#p-name').replace(/\s+/g, ' '), a = val('#p-area'), er = $('#p-err');
         if (!name || !a) return;
         if (people.some(p => p.id !== id && norm(p.name) === norm(name))) { er.textContent = 'Ya hay alguien con ese nombre. Agregá el segundo apellido para distinguirlos.'; er.hidden = false; return; }
-        const doc = { ...(id ? without(person(id)) : { alta: L.today(), baja: '' }), name, area: areas().find(x => norm(x) === norm(a)) || a, area2: norm($('#p-area2').value) === norm(a) ? '' : $('#p-area2').value, puesto: val('#p-puesto'), sup: $('#p-sup').checked || !!$('#p-cubre').value, cubre: $('#p-cubre').value };
+        const doc = { ...(id ? without(person(id)) : { alta: L.today(), baja: '' }), name, area: areas().find(x => norm(x) === norm(a)) || a, area2: norm($('#p-area2').value) === norm(a) ? '' : $('#p-area2').value, puesto: val('#p-puesto'), sup: $('#p-sup').checked || !!$('#p-cubre').value, cubre: $('#p-cubre').value, div: $('#p-ldiv').hidden ? '' : $('#p-div').value };
         // Mismo id si se reintenta, para no duplicar a la persona.
         const pid = id || (F.dataset.nuevo ||= db?.collection('people').doc().id || '');
         btn.textContent = 'Guardando…';
@@ -633,6 +647,7 @@ Entrada.lista.then(yo => {
       } else if (F.id === 'qf') {
         const id = F.dataset.id, old = id ? bank().find(b => b.id === id) : { n: null };
         const doc = { ...without(old), q: val('#q-q'), r: val('#q-r'), tema: temas().find(t => norm(t) === norm(val('#q-tema'))) || val('#q-tema'), area: $('#q-area').value, comp: $('#q-comp').value, f: val('#q-f'), crit: $('#q-crit').checked, pend: $('#q-pend').checked, off: $('#q-off').checked };
+        doc.divs = doc.area === L.CON_DIV ? [...document.querySelectorAll('#q-divs :checked')].map(i => i.value) : []; if (!doc.divs.length) delete doc.divs;
         if (old.area2 && old.area !== doc.area) doc.area2 = '';
         if (!doc.q || !doc.r || !doc.tema) return;
         const qid = id || (F.dataset.nuevo ||= db?.collection('questions').doc().id || '');

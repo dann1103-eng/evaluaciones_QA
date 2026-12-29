@@ -26,15 +26,24 @@ const Logic = (() => {
   // Una persona puede tener una segunda área.
   const areasOf = p => [p.area, p.area2].filter(Boolean);
 
-  // La pregunta también puede ser de dos áreas. A un supervisor le tocan las del área que cubre.
-  const own = (q, person) => areasOf(q).some(a => a === person.cubre || areasOf(person).includes(a));
+  // Divisiones de Mantenimiento. La de cada persona sale de su puesto, salvo que se le elija otra.
+  const CON_DIV = 'Mantenimiento';
+  const DIVS = [['ac', 'Técnicos de A/C', /\ba\/?c\b|\baires?\b/], ['jardineria', 'Jardinería', /jardin/], ['electricistas', 'Electricistas', /electric/], ['fontaneros', 'Fontaneros', /fontaner|plomer/], ['tecnicos', 'Técnicos de mantenimiento', /tecnic|mantenimiento|mmto/]];
+  const divPuesto = p => { const t = String(p.puesto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return DIVS.find(d => d[2].test(t))?.[0] || ''; };
+  const divOf = p => areasOf(p).includes(CON_DIV) ? p.div || divPuesto(p) : '';
+  const divTxt = k => DIVS.find(d => d[0] === k)?.[1] || '';
+  // Una pregunta sin divisiones marcadas es para toda el área.
+  const paraDiv = (q, div) => !q.divs?.length || !div || q.divs.includes(div);
+
+  // La pregunta también puede ser de dos áreas. A un supervisor le tocan todas las del área que cubre.
+  const own = (q, person) => areasOf(q).some(a => a === person.cubre || areasOf(person).includes(a) && (a !== CON_DIV || paraDiv(q, divOf(person))));
 
   // Preguntas que le tocan a una persona según su área y si es supervisor.
   const eligible = (bank, person) => bank.filter(q => !q.off && !q.pend &&
     (q.area === 'Todas' || own(q, person) || (q.area === 'Supervisores' && person.sup)));
 
   // Sortea primero lo que menos veces se le ha preguntado.
-  function draw(bank, person, mode, history, rnd = Math.random) {
+  function draw(bank, person, mode, history, tipo = '', rnd = Math.random) {
     const times = {};
     history.forEach(e => e.items.forEach(i => { times[i.id] = (times[i.id] || 0) + 1; }));
     const pool = shuffle(eligible(bank, person), rnd).sort((a, b) => (times[a.id] || 0) - (times[b.id] || 0));
@@ -47,17 +56,19 @@ const Logic = (() => {
       take(2, q => prac(q) && q.crit);
       take(5 - out.length, prac);
     }
-    const base = out.length, nTec = full ? 3 : 6, nEo = full ? 2 : 4;
+    // La evaluación inicial lleva siempre todas las de política, misión, visión y promesa. En las demás salen al azar.
+    const fijas = tipo === 'Inicial' ? pool.filter(q => q.clave === 'politica').length : 0;
+    const base = out.length, nEo = Math.max(full ? 2 : 4, fijas), nTec = 10 - base - nEo;
     if (person.sup) take(full ? 1 : 2, q => q.area === 'Supervisores');
     take(1, q => q.comp === 'tec' && q.crit);
     const left = () => Math.max(0, base + nTec - out.length);
     // Al menos la mitad de lo técnico es propio del área, si hay.
     take(Math.ceil(left() / 2), q => q.comp === 'tec' && own(q, person));
     take(left(), q => q.comp === 'tec');
-    // La auditoría siempre pregunta por la política y por cómo se aplican sus pilares.
     const eo0 = out.length;
-    take(1, q => q.clave === 'politica');
-    take(1, q => q.clave === 'pilar');
+    take(fijas, q => q.clave === 'politica');
+    // La auditoría siempre pregunta cómo se aplican los pilares.
+    if (nEo > fijas) take(1, q => q.clave === 'pilar');
     take(nEo - (out.length - eo0), q => q.comp === 'eo');
     take(Math.max(0, 10 - out.length), q => q.comp !== 'prac');
     return out;
@@ -138,6 +149,6 @@ const Logic = (() => {
     return { out, dup, bad };
   }
 
-  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, eligible, draw, byDate, inPeriod, roster, report, parsePeople };
+  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, CON_DIV, DIVS, divPuesto, divOf, divTxt, paraDiv, eligible, draw, byDate, inPeriod, roster, report, parsePeople };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
