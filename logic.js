@@ -26,20 +26,25 @@ const Logic = (() => {
   // Una persona puede tener una segunda área.
   const areasOf = p => [p.area, p.area2].filter(Boolean);
 
-  // Divisiones por área. La de cada persona sale de su puesto, salvo que se le elija otra.
+  // Divisiones por área. Las de cada persona salen de su puesto, salvo que se le elijan otras.
   const DIVS = {
-    Limpieza: [['banos', 'Baños', /\bbanos?\b|sanitario/], ['foodcourt', 'Foodcourt', /food ?court|comidas/], ['pasillos', 'Pasillos', /pasillo/]],
+    Limpieza: [['banos', 'Baños', /\bbanos?\b|sanitario/], ['foodcourt', 'Foodcourt', /food ?court|comidas/], ['pasillos', 'Pasillos', /pasillo|\bzona\b/], ['verticales', 'Verticales (gradas y ascensores)', /vertical|gradas|ascensor|elevador/]],
     Mantenimiento: [['ac', 'Técnicos de A/C', /\ba\/?c\b|\baires?\b/], ['jardineria', 'Jardinería', /jardin/], ['electricistas', 'Electricistas', /electric/], ['fontaneros', 'Fontaneros', /fontaner|plomer/], ['tecnicos', 'Técnicos de mantenimiento', /tecnic|mantenimiento|mmto/]],
   };
   const divsDe = area => DIVS[area] || [];
-  const divPuesto = (p, area) => { const t = String(p.puesto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return divsDe(area).find(d => d[2].test(t))?.[0] || ''; };
-  const divOf = (p, area) => divsDe(area).some(d => d[0] === p.div) ? p.div : divPuesto(p, area);
+  const divPuesto = (p, area) => {
+    const t = String(p.puesto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), l = divsDe(area).filter(d => d[2].test(t)).map(d => d[0]);
+    // «Técnico» aparece en varios puestos: solo cuenta si no hay otra división más precisa.
+    return l.length > 1 ? l.filter(k => k !== 'tecnicos') : l;
+  };
+  // Las divisiones de una persona, que pueden ser varias. Una lista vacía elegida a mano significa que le tocan todas.
+  const divsOf = (p, area) => p.divs || p.div ? (p.divs || [p.div]).filter(k => divsDe(area).some(d => d[0] === k)) : divPuesto(p, area);
   const divTxt = k => Object.values(DIVS).flat().find(d => d[0] === k)?.[1] || '';
   // Una pregunta sin divisiones marcadas es para toda el área.
-  const paraDiv = (q, div) => !q.divs?.length || !div || q.divs.includes(div);
+  const paraDiv = (q, divs) => !q.divs?.length || !divs.length || q.divs.some(k => divs.includes(k));
 
   // La pregunta también puede ser de dos áreas. A un supervisor le tocan todas las del área que cubre.
-  const own = (q, person) => areasOf(q).some(a => a === person.cubre || areasOf(person).includes(a) && paraDiv(q, divOf(person, a)));
+  const own = (q, person) => areasOf(q).some(a => a === person.cubre || areasOf(person).includes(a) && paraDiv(q, divsOf(person, a)));
 
   // Preguntas que le tocan a una persona según su área y si es supervisor.
   const eligible = (bank, person) => bank.filter(q => !q.off && !q.pend &&
@@ -163,6 +168,6 @@ const Logic = (() => {
     return { out, dup, bad };
   }
 
-  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divOf, divTxt, paraDiv, eligible, fijas, draw, byDate, inPeriod, roster, report, parsePeople };
+  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divsOf, divTxt, paraDiv, eligible, fijas, draw, byDate, inPeriod, roster, report, parsePeople };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
