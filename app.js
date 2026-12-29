@@ -469,7 +469,7 @@ Entrada.lista.then(yo => {
       <label>Tipo<select id="q-comp">${opts([['tec', 'Conocimiento técnico'], ['eo', 'Excelencia Operativa'], ['prac', 'Observación práctica']], x.comp)}</select></label>
       <label>Fuente<input id="q-f" value="${esc(x.f)}" autocomplete="off"></label>
       <label class="chk"><input id="q-crit" type="checkbox" ${x.crit ? 'checked' : ''}>Es crítica (solo sí o no)</label>
-      ${soloAdmin(`<label class="chk"><input id="q-ini" type="checkbox" ${x.ini ? 'checked' : ''}>Sale siempre en la evaluación inicial</label>`)}
+      ${soloAdmin(`<label class="chk"><input id="q-ini" type="checkbox" ${x.ini ?? x.clave === 'politica' ? 'checked' : ''}>Sale siempre en la evaluación inicial</label>`)}
       <label class="chk"><input id="q-pend" type="checkbox" ${x.pend ? 'checked' : ''}>Falta completar la respuesta (no sale en el sorteo)</label>
       <label class="chk"><input id="q-off" type="checkbox" ${x.off ? 'checked' : ''}>Desactivada</label>
       <div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`);
@@ -660,7 +660,7 @@ Entrada.lista.then(yo => {
         const id = F.dataset.id, old = id ? bank().find(b => b.id === id) : { n: null };
         const doc = { ...without(old), q: val('#q-q'), r: val('#q-r'), tema: temas().find(t => norm(t) === norm(val('#q-tema'))) || val('#q-tema'), area: $('#q-area').value, comp: $('#q-comp').value, f: val('#q-f'), crit: $('#q-crit').checked, pend: $('#q-pend').checked, off: $('#q-off').checked };
         doc.divs = L.divsDe(doc.area).length ? [...document.querySelectorAll('#q-divs :checked')].map(i => i.value) : []; if (!doc.divs.length) delete doc.divs;
-        if ($('#q-ini')) { if ($('#q-ini').checked) doc.ini = true; else delete doc.ini; }
+        if ($('#q-ini')) doc.ini = $('#q-ini').checked;
         if (old.area2 && old.area !== doc.area) doc.area2 = '';
         if (!doc.q || !doc.r || !doc.tema) return;
         const qid = id || (F.dataset.nuevo ||= db?.collection('questions').doc().id || '');

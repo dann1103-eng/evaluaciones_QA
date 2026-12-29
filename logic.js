@@ -46,7 +46,7 @@ const Logic = (() => {
     (q.area === 'Todas' || own(q, person) || (q.area === 'Supervisores' && person.sup)));
 
   // Las que salen siempre en la evaluación inicial.
-  const fijas = (bank, person) => eligible(bank, person).filter(q => q.ini && q.comp !== 'prac').sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999));
+  const fijas = (bank, person) => eligible(bank, person).filter(q => (q.ini ?? q.clave === 'politica') && q.comp !== 'prac').sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999));
 
   // Sortea primero lo que menos veces se le ha preguntado.
   function draw(bank, person, mode, history, tipo = '', rnd = Math.random) {
