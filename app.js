@@ -461,7 +461,7 @@ Entrada.lista.then(yo => {
     const [ba, bd] = bf.area.split('/'), all = bank().filter(x => !mio() || x.area === 'Todas' || L.areasOf(x).includes(mio())), q = norm(bf.q).trim(), pend = all.filter(x => x.pend).length;
     $('#bcount').textContent = ready.questions ? `${all.length} en total. ${pend ? `${pend} no salen en el sorteo hasta que completés su respuesta.` : ''}` : 'Cargando';
     $('#blist').innerHTML = all.filter(x => (!ba || L.areasOf(x).includes(ba) && L.paraDiv(x, bd ? [bd] : [])) && (!q || norm(x.q + ' ' + x.tema + ' ' + x.r).includes(q)) && (!bf.solo || (bf.solo === 'prac' ? x.comp === 'prac' : x[bf.solo])))
-      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${esc(qArea(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.ini ? '<span class="tag">Siempre en la inicial</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button></div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
+      .map(x => `<li class="q"><div class="meta"><span>${x.n ? 'N.º ' + x.n : x.comp === 'prac' ? 'Observación' : 'Nueva'}</span><span>${esc(qArea(x))}</span><span>${esc(x.tema)}</span>${x.crit ? '<span class="crit">Crítica</span>' : ''}${x.pend ? '<span class="tag ref">Falta la respuesta</span>' : ''}${x.ini ? '<span class="tag">Siempre en la inicial</span>' : ''}${x.off ? '<span class="tag">Desactivada</span>' : ''}</div><h3>${esc(x.q)}</h3><p class="exp">${esc(x.r)}${x.f || x.autor ? `<br><small>${esc([x.f, x.autor && 'La agregó ' + x.autor].filter(Boolean).join('. '))}</small>` : ''}</p>${admin || Datos.esMia('questions', x.id) && x.area === yo.area ? `<div><button class="txt" data-a="qform" data-id="${esc(x.id)}">Editar</button>${soloAdmin(`<button class="txt" data-a="qelim" data-id="${esc(x.id)}">Eliminar</button>`)}</div>` : ''}</li>`).join('') || '<li class="q">Ninguna pregunta coincide.</li>';
   }
   // Con enEval, la pregunta nueva también entra en la evaluación que está abierta.
   function qForm(id, enEval) {
@@ -477,8 +477,17 @@ Entrada.lista.then(yo => {
       ${soloAdmin(`<label class="chk"><input id="q-ini" type="checkbox" ${x.ini ?? x.clave === 'politica' ? 'checked' : ''}>Sale siempre en la evaluación inicial</label>`)}
       <label class="chk"><input id="q-pend" type="checkbox" ${x.pend ? 'checked' : ''}>Falta completar la respuesta (no sale en el sorteo)</label>
       <label class="chk"><input id="q-off" type="checkbox" ${x.off ? 'checked' : ''}>Desactivada</label>
-      <div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button></div></form>`);
+      <div class="acts"><button class="go">Guardar</button><button type="button" data-a="close">Cancelar</button>${id ? soloAdmin(`<button type="button" data-a="qelim" data-id="${esc(id)}">Eliminar</button>`) : ''}</div></form>`);
     qDivs(x.divs || []);
+  }
+  // Las evaluaciones guardan su propia copia de cada pregunta, así que eliminar una no cambia notas ni reportes.
+  function qElim(id) {
+    const x = bank().find(b => b.id === id), n = evals.filter(e => e.items.some(i => i.id === id)).length;
+    if (!x) return toast('Esa pregunta ya no está en el banco.');
+    openDlg(`<h2>¿Eliminar esta pregunta?</h2><p><b>${esc(x.q)}</b><br><small>${esc([x.n && 'N.º ' + x.n, qArea(x), x.tema].filter(Boolean).join('. '))}</small></p>
+      <p class="alert">Se elimina para todos los usuarios y no se puede recuperar.${x.ini ?? x.clave === 'politica' ? ' Es una de las que salen siempre en la evaluación inicial.' : ''}</p>
+      ${n ? `<p class="soft">Ya se usó en ${n === 1 ? '1 evaluación, que conserva' : n + ' evaluaciones, que conservan'} la pregunta y su nota.</p>` : ''}
+      <div class="acts"><button class="go mal" data-a="qelim2" data-id="${esc(id)}">Sí, eliminarla</button><button data-a="close">Cancelar</button></div>`);
   }
   function qDivs(marcadas) {
     const area = $('#q-area').value, l = L.divsDe(area);
@@ -531,7 +540,8 @@ Entrada.lista.then(yo => {
     },
     salir() { if (draft && L.answered(draft.items).length && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay una evaluación sin guardar, la de ${esc(draft.name)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } Datos.salir(); },
     resume() { listo = null; dlg.close(); go('evaluar'); }, start: d => start(d.id), force: d => start(d.id, true), hist: d => hist(d.id), close: () => dlg.close(),
-    person: d => personForm(d.id), import: importForm, qform: d => qForm(d.id), save, csv: () => download(false), csv2: () => download(true),
+    person: d => personForm(d.id), import: importForm, qform: d => qForm(d.id), qelim: d => qElim(d.id),
+    async qelim2(d) { const b = $('#dlgBody [data-a=qelim2]'); b.disabled = true; if (await write(() => db.doc('questions/' + d.id).delete(), 'Pregunta eliminada.')) dlg.close(); else b.disabled = false; }, save, csv: () => download(false), csv2: () => download(true),
     mode(d) { const p = person(draft.person); if (!p || draft.edit || L.answered(draft.items).length) return; draft.mode = d.v; store.set('evq-modo', d.v); draft.items = L.draw(bank(), p, d.v, evals.filter(e => e.person === p.id), draft.tipo).map(toItem); saveDraft(); vEvaluar(); },
     chip(d) { f.area = d.v; store.set('evq-filtros', { area: f.area }); pPick(); },
     rsec(d) { rsec = d.v; rep(); if (dlg.open) return; $(`#rtabs [data-v="${d.v}"]`)?.focus({ preventScroll: true }); },

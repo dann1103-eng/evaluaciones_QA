@@ -39,6 +39,8 @@ where email = 'usuario@evaluaciones.local';
 
 Solo el administrador, en **Reportes, Borrar evaluaciones** y en **Grupos, Borrar grupos**. Se filtra por mes, fechas, área o nombre, se marcan y se confirma. No se pueden recuperar.
 
+Las preguntas también las elimina solo el administrador, en **Preguntas, Eliminar**. Las evaluaciones ya hechas conservan su copia de la pregunta y la nota.
+
 ## Instalar en tablets
 
 No pasa por ninguna tienda: se instala desde la página, con **Instalar en este dispositivo** (en la pantalla de entrada o tocando tu nombre). En Android sale el botón de instalar; en iPad se agrega desde Safari, con Compartir y **Agregar a Inicio**.
