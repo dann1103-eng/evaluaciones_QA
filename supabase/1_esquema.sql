@@ -53,6 +53,29 @@ create table if not exists public.grupos (
   updated_at timestamptz not null default clock_timestamp()
 );
 
+-- Checklists de revisión de cada área, y las revisiones ya hechas. Cada revisión guarda su copia de los puntos.
+create table if not exists public.listas (
+  id text primary key check (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  data jsonb not null check (
+    jsonb_typeof(data) = 'object' and pg_column_size(data) < 200000
+    and coalesce(data ->> 'name', '') <> '' and coalesce(data ->> 'area', '') <> ''
+    and coalesce(jsonb_typeof(data -> 'items') = 'array' and data -> 'items' <> '[]', false)),
+  creado_por uuid default auth.uid(),
+  updated_at timestamptz not null default clock_timestamp()
+);
+create table if not exists public.revisiones (
+  id text primary key check (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  data jsonb not null check (
+    jsonb_typeof(data) = 'object' and pg_column_size(data) < 200000
+    and coalesce(data ->> 'name', '') <> '' and coalesce(data ->> 'area', '') <> ''
+    and coalesce(jsonb_typeof(data -> 'items') = 'array' and data -> 'items' <> '[]', false)
+    and coalesce(jsonb_typeof(data -> 'extra') = 'array', false)
+    and coalesce(jsonb_typeof(data -> 'nota') = 'number' and (data ->> 'nota')::numeric between 0 and 100, false)
+    and coalesce(data ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$', false)),
+  creado_por uuid default auth.uid(),
+  updated_at timestamptz not null default clock_timestamp()
+);
+
 -- Funciones de permiso. Corren con privilegios propios para poder leer los perfiles y las personas.
 create or replace function privado.es_admin() returns boolean
 language sql stable security definer set search_path = '' as
@@ -70,11 +93,11 @@ revoke all on all functions in schema privado from public, anon;
 grant usage on schema privado to authenticated;
 grant execute on function privado.es_admin(), privado.mi_area(), privado.ve_persona(text) to authenticated;
 
--- Fecha de cambio, y el nombre del supervisor siempre es el de su perfil: quien evaluó, quien dirigió el grupo o quien agregó la pregunta.
+-- Fecha de cambio, y el nombre del supervisor siempre es el de su perfil: quien evaluó, quien dirigió el grupo, quien agregó la pregunta o quien hizo la revisión.
 -- A un grupo solo puede sumar gente que ve; quien ya estaba anotado se queda aunque después cambie de área.
 create or replace function privado.al_guardar() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare campo text := case tg_table_name when 'evals' then 'evaluador' when 'grupos' then 'dirige' when 'questions' then 'autor' end;
+declare campo text := case tg_table_name when 'evals' then 'evaluador' when 'grupos' then 'dirige' when 'questions' then 'autor' when 'revisiones' then 'revisor' end;
 begin
   new.updated_at := clock_timestamp();
   if campo is not null and privado.mi_area() is not null then
@@ -92,20 +115,24 @@ create or replace trigger al_guardar before insert or update on public.people fo
 create or replace trigger al_guardar before insert or update on public.evals for each row execute function privado.al_guardar();
 create or replace trigger al_guardar before insert or update on public.questions for each row execute function privado.al_guardar();
 create or replace trigger al_guardar before insert or update on public.grupos for each row execute function privado.al_guardar();
+create or replace trigger al_guardar before insert or update on public.listas for each row execute function privado.al_guardar();
+create or replace trigger al_guardar before insert or update on public.revisiones for each row execute function privado.al_guardar();
 
 -- Sin sesión no hay acceso a nada.
-revoke all on public.perfiles, public.people, public.evals, public.questions, public.grupos from public, anon, authenticated;
-grant select on public.perfiles, public.people, public.evals, public.questions, public.grupos to authenticated;
+revoke all on public.perfiles, public.people, public.evals, public.questions, public.grupos, public.listas, public.revisiones from public, anon, authenticated;
+grant select on public.perfiles, public.people, public.evals, public.questions, public.grupos, public.listas, public.revisiones to authenticated;
 -- La función «usuarios» crea y edita perfiles con la clave secreta.
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.perfiles to service_role;
-grant insert (id, data), update (data), delete on public.people, public.evals, public.questions, public.grupos to authenticated;
+grant insert (id, data), update (data), delete on public.people, public.evals, public.questions, public.grupos, public.listas, public.revisiones to authenticated;
 
 alter table public.perfiles enable row level security;
 alter table public.people enable row level security;
 alter table public.evals enable row level security;
 alter table public.questions enable row level security;
 alter table public.grupos enable row level security;
+alter table public.listas enable row level security;
+alter table public.revisiones enable row level security;
 
 drop policy if exists "ver mi perfil" on public.perfiles;
 create policy "ver mi perfil" on public.perfiles for select to authenticated using (id = (select auth.uid()));
@@ -146,3 +173,25 @@ drop policy if exists "registrar grupos de mi area" on public.grupos;
 create policy "registrar grupos de mi area" on public.grupos for insert to authenticated with check (data ->> 'area' = (select privado.mi_area()) and creado_por = (select auth.uid()));
 drop policy if exists "corregir mis grupos" on public.grupos;
 create policy "corregir mis grupos" on public.grupos for update to authenticated using (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area())) with check (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area()));
+
+-- Checklists: el supervisor crea y edita los de su área, y elimina solo los que él creó.
+drop policy if exists "listas admin" on public.listas;
+create policy "listas admin" on public.listas for all to authenticated using ((select privado.es_admin())) with check ((select privado.es_admin()));
+drop policy if exists "ver listas de mi area" on public.listas;
+create policy "ver listas de mi area" on public.listas for select to authenticated using (data ->> 'area' = (select privado.mi_area()));
+drop policy if exists "crear listas de mi area" on public.listas;
+create policy "crear listas de mi area" on public.listas for insert to authenticated with check (data ->> 'area' = (select privado.mi_area()) and creado_por = (select auth.uid()));
+drop policy if exists "editar listas de mi area" on public.listas;
+create policy "editar listas de mi area" on public.listas for update to authenticated using (data ->> 'area' = (select privado.mi_area())) with check (data ->> 'area' = (select privado.mi_area()));
+drop policy if exists "eliminar mis listas" on public.listas;
+create policy "eliminar mis listas" on public.listas for delete to authenticated using (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area()));
+
+-- Revisiones: el supervisor ve las de su área, guarda nuevas y corrige las suyas. No borra.
+drop policy if exists "revisiones admin" on public.revisiones;
+create policy "revisiones admin" on public.revisiones for all to authenticated using ((select privado.es_admin())) with check ((select privado.es_admin()));
+drop policy if exists "ver revisiones de mi area" on public.revisiones;
+create policy "ver revisiones de mi area" on public.revisiones for select to authenticated using (data ->> 'area' = (select privado.mi_area()));
+drop policy if exists "guardar revisiones de mi area" on public.revisiones;
+create policy "guardar revisiones de mi area" on public.revisiones for insert to authenticated with check (data ->> 'area' = (select privado.mi_area()) and creado_por = (select auth.uid()));
+drop policy if exists "corregir mis revisiones" on public.revisiones;
+create policy "corregir mis revisiones" on public.revisiones for update to authenticated using (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area())) with check (creado_por = (select auth.uid()) and data ->> 'area' = (select privado.mi_area()));

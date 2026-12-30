@@ -39,7 +39,7 @@ Entrada.lista.then(yo => {
   const allReady = () => Object.values(ready).every(Boolean);
   const person = id => people.find(p => p.id === id);
   const opts = (list, sel) => list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`; }).join('');
-  const periods = () => { const s = new Set([L.today().slice(0, 7), f.period, ...evals.map(e => e.date.slice(0, 7)), ...(grupos || []).map(g => g.date.slice(0, 7))]); s.delete('todo'); return [...[...s].sort().reverse().map(p => [p, mesTxt(p)]), ['todo', 'Todo el historial']]; };
+  const periods = () => { const s = new Set([L.today().slice(0, 7), f.period, ...evals.map(e => e.date.slice(0, 7)), ...(grupos || []).map(g => g.date.slice(0, 7)), ...R.fechas().map(d => d.slice(0, 7))]); s.delete('todo'); return [...[...s].sort().reverse().map(p => [p, mesTxt(p)]), ['todo', 'Todo el historial']]; };
   const tag = (nota) => { const r = L.result(nota); return `<span class="tag ${r}"><b>${nota}</b>${L.RES[r].t}</span>`; };
 
   // ---------- avisos ----------
@@ -503,8 +503,11 @@ Entrada.lista.then(yo => {
   // Al cerrar la ventana, el aviso sigue a la vista en la página.
   dlg.addEventListener('close', () => document.body.append($('#toast')));
 
+  // ---------- Revisión (en revision.js) ----------
+  const R = Revision({ $, esc, L, yo, admin, soloAdmin, opts, plural, fecha, store, toast, write, put, openDlg, dlg, main, db, areas, areaF, f, ambito, textoAmbito, fillFilters, without, bajar, activa: () => view === 'revision' });
+
   // ---------- navegación ----------
-  const views = { personal: vPersonal, grupos: vGrupos, evaluar: vEvaluar, reportes: vReportes, preguntas: vPreguntas };
+  const views = { personal: vPersonal, grupos: vGrupos, evaluar: vEvaluar, reportes: vReportes, preguntas: vPreguntas, revision: R.ver };
   let view = '', vistaLista = false;
   const go = v => { if (location.hash !== '#' + v) location.hash = v; show(v); };
   function show(v) {
@@ -518,11 +521,12 @@ Entrada.lista.then(yo => {
   function refresh() {
     if (vista && ready.people && jefe() && !vistaLista) { vistaLista = true; return show(view); }
     vistaBar();
-    if (view === 'personal') { fillFilters(); pList(); } else if (view === 'grupos') { fillFilters(); pGrupos(); } else if (view === 'reportes') { fillFilters(); rep(); } else if (view === 'preguntas') bList(); else if (step() === 1) pPick();
+    if (view === 'personal') { fillFilters(); pList(); } else if (view === 'grupos') { fillFilters(); pGrupos(); } else if (view === 'reportes') { fillFilters(); rep(); } else if (view === 'preguntas') bList(); else if (view === 'revision') R.refrescar(); else if (step() === 1) pPick();
     if (histOpen && dlg.open) hist(histOpen);
   }
 
   const acts = {
+    ...R.acts,
     purga: () => abrirBorrar('evals'), purgag: () => abrirBorrar('grupos'), purga1: () => purga(), purga2, purgacsv: () => bt().copia(bxSel()),
     cuenta() {
       openDlg(`<div><h2>${esc(yo.nombre)}</h2><p class="soft">Usuario: ${esc(yo.usuario)}. ${admin ? 'Administrador' : 'Supervisor de ' + esc(yo.area)}</p></div>
@@ -538,7 +542,7 @@ Entrada.lista.then(yo => {
       b.disabled = true;
       try { await Datos.usuarios('borrar', { id: u.id }); usuarios('Acceso quitado.'); } catch (x) { uError(x); b.disabled = false; }
     },
-    salir() { if (draft && L.answered(draft.items).length && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay una evaluación sin guardar, la de ${esc(draft.name)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } Datos.salir(); },
+    salir() { const rp = R.pendiente(); if (rp && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay algo sin guardar: ${esc(rp)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } if (draft && L.answered(draft.items).length && !dlgBody.querySelector('.alert')) { dlgBody.insertAdjacentHTML('afterbegin', `<p class="alert">Hay una evaluación sin guardar, la de ${esc(draft.name)}. Si cerrás sesión se pierde. Volvé a tocar «Cerrar sesión» para confirmar.</p>`); return; } Datos.salir(); },
     resume() { listo = null; dlg.close(); go('evaluar'); }, start: d => start(d.id), force: d => start(d.id, true), hist: d => hist(d.id), close: () => dlg.close(),
     person: d => personForm(d.id), import: importForm, qform: d => qForm(d.id), qelim: d => qElim(d.id),
     async qelim2(d) { const b = $('#dlgBody [data-a=qelim2]'); b.disabled = true; if (await write(() => db.doc('questions/' + d.id).delete(), 'Pregunta eliminada.')) dlg.close(); else b.disabled = false; }, save, csv: () => download(false), csv2: () => download(true),
@@ -582,6 +586,7 @@ Entrada.lista.then(yo => {
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) acts[b.dataset.a]?.(b.dataset); });
   document.addEventListener('input', e => {
     const t = e.target, v = t.value;
+    if (view === 'revision' && R.input(t)) return;
     if (t.id === 'x-q') { bx.q = v; bxList(); } else if (t.id === 's-q') { pick.q = v; pPick(); } else if (t.id === 'f-q') { f.q = v; pList(); } else if (t.id === 'b-q') { bf.q = v; bList(); } else if (t.id === 'k-q') pickList();
     else if (t.id === 'i-text') { const r = L.parsePeople(v, areas(), people); $('#i-prev').textContent = v.trim() ? `${plural(r.out.length, 'persona nueva', 'personas nuevas')}.${r.dup.length ? ` ${plural(r.dup.length, 'repetida, no se agrega', 'repetidas, no se agregan')}.` : ''}${r.bad.length ? ` ${plural(r.bad.length, 'fila', 'filas')} sin nombre o sin área.` : ''}` : ''; }
     else if (['p-area', 'p-area2', 'p-puesto'].includes(t.id)) pDiv();
@@ -612,7 +617,7 @@ Entrada.lista.then(yo => {
     }
     if (e.target.id === 'v-sel') { vista = e.target.value; store.set('evq-vista', vista || null); bf.area = ''; vistaLista = true; return show(view); }
     const k = { 'f-area': 'area', 'f-estado': 'estado', 'f-period': 'period' }[e.target.id], b = { 'b-area': 'area', 'b-solo': 'solo' }[e.target.id];
-    if (k) { f[k] = e.target.value; store.set('evq-filtros', { area: f.area }); view === 'reportes' ? rep() : view === 'grupos' ? pGrupos() : pList(); } else if (b) { bf[b] = e.target.value; bList(); }
+    if (k) { f[k] = e.target.value; store.set('evq-filtros', { area: f.area }); view === 'reportes' ? rep() : view === 'grupos' ? pGrupos() : view === 'revision' ? R.refrescar() : pList(); } else if (b) { bf[b] = e.target.value; bList(); }
   });
   document.addEventListener('submit', async e => {
     e.preventDefault(); const F = e.target, btn = F.querySelector('.go'), val = id => $(id).value.trim(); if (btn.disabled) return; btn.disabled = true;
@@ -703,6 +708,7 @@ Entrada.lista.then(yo => {
   }, () => { clearTimeout(lento); status('No se pudieron abrir los datos guardados. Volvé a abrir la app.'); });
   // Los grupos van aparte: si fallan, el resto de la app sigue funcionando.
   db.collection('grupos').onSnapshot(s => { confirmar('grupos', s.docs); grupos = s.docs.map(d => ({ ...d.data(), id: d.id })); if (view === 'grupos') { fillFilters(); pGrupos(); } if (histOpen && dlg.open) hist(histOpen); }, () => { if (view === 'grupos' && $('#g-res')) $('#g-res').innerHTML = '<h2>No se pudieron abrir los grupos</h2><p>Revisá tu internet y volvé a abrir la app.</p>'; });
+  R.conectar(confirmar);
   sub('people', v => people = v); sub('evals', v => evals = v);
   sub('questions', v => over = v.sort((a, b) => (a.n ?? 9999) - (b.n ?? 9999) || a.id.localeCompare(b.id)));
 });

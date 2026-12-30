@@ -1,4 +1,4 @@
-// Conexión con Supabase: sesión, perfil y las tres tablas (people, evals, questions).
+// Conexión con Supabase: sesión, perfil y tablas (people, evals, questions, grupos, listas, revisiones).
 // Cada fila es { id, data }. La base decide qué filas ve y cambia cada usuario.
 const Datos = (() => {
   const listo = !!(CONFIG.url && CONFIG.clave);

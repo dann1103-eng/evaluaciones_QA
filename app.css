@@ -128,3 +128,13 @@ button.mal,button.go.mal{background:var(--bad);border-color:var(--bad);color:#ff
 .caja{padding:28px;display:grid;gap:16px}.pasos{list-style:decimal;padding-left:26px;display:grid;gap:10px}
 .c-area small{display:block}
 .exp,.exp p{white-space:pre-line}
+
+/* Revisión */
+.medias{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.rlista{padding:16px 0;flex-wrap:wrap}.rlista>:first-child{flex:1 1 260px}.rlista .tag{margin-top:6px}#r-hist summary small::after{content:" Ver hallazgos"}#r-hist details[open] summary small::after{content:" Ocultar"}#r-hist .tag{font-size:15px}
+.punto{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;border-top:1px solid var(--line);padding:14px 0}.punto>b{padding-top:12px}.punto>div{display:grid;gap:8px}.punto button{min-height:40px;padding-block:6px}
+.avance{position:sticky;top:8px;z-index:2;display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 16px;box-shadow:0 6px 16px rgb(22 78 92/.1)}.avance span{flex:1;height:12px;border-radius:6px;background:rgb(18 50 58/.12);overflow:hidden}.avance i{display:block;height:100%;background:#12808a}
+.marcas{grid-template-columns:repeat(3,1fr)}.marcas button{min-height:60px;border-radius:16px}.marcas b{font-size:17px}.marcas .x[aria-pressed=true]{background:#46626a}.marcas .x[aria-pressed=true] b{color:#fff}
+.totales{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.totales div{background:rgb(255 255 255/.72);border-radius:16px;padding:12px 14px;display:grid}.totales b{font-size:26px;font-weight:800;line-height:1.2}.totales span{color:var(--soft);font-size:15px}
+@media(max-width:560px){.totales{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}nav a{text-align:center;padding:9px 4px;font-size:15px;letter-spacing:0}}

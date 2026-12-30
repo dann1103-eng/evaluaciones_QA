@@ -7,7 +7,7 @@ Es un sitio estático (GitHub Pages) que guarda sus datos en Supabase. Cada pers
 | Rol | Qué puede hacer |
 |---|---|
 | Administrador | Todo: usuarios, personal, preguntas, evaluaciones, grupos de enfoque y reportes de todas las áreas |
-| Supervisor | Evaluar a las personas de su área, corregir sus propias evaluaciones, agregar preguntas para su área, registrar sus grupos de enfoque y ver los reportes de su área |
+| Supervisor | Evaluar a las personas de su área, corregir sus propias evaluaciones, agregar preguntas para su área, registrar sus grupos de enfoque, crear checklists y hacer revisiones, y ver los reportes de su área |
 
 Los permisos los aplica la base de datos (políticas RLS en `supabase/1_esquema.sql`), no la pantalla.
 
@@ -41,6 +41,12 @@ Solo el administrador, en **Reportes, Borrar evaluaciones** y en **Grupos, Borra
 
 Las preguntas también las elimina solo el administrador, en **Preguntas, Eliminar**. Las evaluaciones ya hechas conservan su copia de la pregunta y la nota.
 
+## Revisión
+
+Cada área tiene sus checklists (`listas`): nombre, cada cuánto se hace y los puntos con su criterio. Al hacer una revisión, cada punto se marca Cumple, No cumple o No aplica. La nota es el porcentaje que cumple entre los que aplican. Los hallazgos son los puntos que no cumplen más los que se agreguen a mano, que no bajan la nota.
+
+El supervisor crea y edita los checklists de su área y elimina solo los que él creó. Las revisiones hechas (`revisiones`) guardan su copia de los puntos; solo el administrador las borra.
+
 ## Instalar en tablets
 
 No pasa por ninguna tienda: se instala desde la página, con **Instalar en este dispositivo** (en la pantalla de entrada o tocando tu nombre). En Android sale el botón de instalar; en iPad se agrega desde Safari, con Compartir y **Agregar a Inicio**.
@@ -51,6 +57,7 @@ No pasa por ninguna tienda: se instala desde la página, con **Instalar en este 
 - `logic.js`: nota, sorteo de preguntas y reportes. Sin pantalla ni red.
 - `excel.js`: arma los archivos de Excel que se descargan, sin librerías.
 - `app.js`: pantallas.
+- `revision.js`: pestaña Revisión (checklists, recorrido, hallazgos y nota).
 - `datos.js`: conexión con Supabase.
 - `entrada.js`: inicio de sesión.
 - `supabase/functions/usuarios/index.ts`: función que crea y cambia usuarios. Corre en Supabase con la clave secreta, que nunca llega al navegador.

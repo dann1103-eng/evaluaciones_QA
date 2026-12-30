@@ -155,6 +155,18 @@ const Logic = (() => {
     };
   }
 
+  // Revisión de un checklist: la nota es el porcentaje que cumple, sin contar lo que no aplica.
+  function cuenta(items) {
+    const n = v => items.filter(i => i.s === v).length, si = n('si'), no = n('no'), na = n('na');
+    return { si, no, na, faltan: items.length - si - no - na, nota: si + no ? Math.round(si / (si + no) * 100) : null };
+  }
+  // Cuándo toca la siguiente. «mes» es el mismo día del mes que sigue, o el último si ese día no existe.
+  function proxima(fecha, cada) {
+    if (!cada) return '';
+    const [a, m, d] = fecha.split('-').map(Number);
+    return today(cada === 'mes' ? new Date(a, m, Math.min(d, new Date(a, m + 1, 0).getDate())) : new Date(a, m - 1, d + +cada));
+  }
+
   // Lista pegada desde Excel: Nombre, Área, Puesto (tabulador, punto y coma o coma).
   function parsePeople(text, areas, existing) {
     const key = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -173,6 +185,6 @@ const Logic = (() => {
     return { out, dup, bad };
   }
 
-  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divsOf, divTxt, paraDiv, eligible, fijas, draw, byDate, inPeriod, roster, report, parsePeople };
+  return { META, MINIMO, RES, answered, pct, result, critFails, today, areasOf, divsDe, divPuesto, divsOf, divTxt, paraDiv, eligible, fijas, draw, byDate, inPeriod, roster, report, cuenta, proxima, parsePeople };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
