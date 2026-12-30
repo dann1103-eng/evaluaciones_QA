@@ -30,6 +30,7 @@ const Logic = (() => {
   const DIVS = {
     Limpieza: [['banos', 'Baños', /\bbanos?\b|sanitario/], ['foodcourt', 'Foodcourt', /food ?court|comidas/], ['pasillos', 'Pasillos', /pasillo|\bzona\b/], ['verticales', 'Verticales (gradas y ascensores)', /vertical|gradas|ascensor|elevador/]],
     Mantenimiento: [['ac', 'Técnicos de A/C', /\ba\/?c\b|\baires?\b/], ['jardineria', 'Jardinería', /jardin/], ['electricistas', 'Electricistas', /electric/], ['fontaneros', 'Fontaneros', /fontaner|plomer/], ['tecnicos', 'Técnicos de mantenimiento', /tecnic|mantenimiento|mmto/], ['alturas', 'Trabajo en alturas (certificados)', /altura/]],
+    'Servicio al cliente': [['lider', 'Líder de proceso', /lider/], ['kiosko', 'Kiosko', /kios[ck]o/]],
   };
   const divsDe = area => DIVS[area] || [];
   const divPuesto = (p, area) => {
